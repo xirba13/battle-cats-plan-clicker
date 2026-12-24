@@ -1,0 +1,18 @@
+# Build output
+build/
+.gradle/
+.kotlin/
+
+# This computer only
+local.properties
+.idea/
+*.iml
+
+# Signing keys, and what was signed with them
+*.jks
+*.keystore
+*.apk
+*.idsig
+
+# Pictures of the game for the stand-in, made by standin/prepare.py
+standin-files/

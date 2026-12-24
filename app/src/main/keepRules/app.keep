@@ -1,0 +1,2 @@
+# Anybody can read the code anyway, and this way they can read its error messages too.
+-dontobfuscate

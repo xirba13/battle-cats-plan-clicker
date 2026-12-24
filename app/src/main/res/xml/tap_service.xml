@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only what tapping takes. It isn't made for people with disabilities, so it mustn't say that it's an accessibility tool. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/tap_service"
+    android:isAccessibilityTool="false"
+    android:settingsActivity="io.github.xirba13.planclicker.MainActivity"
+    tools:targetApi="31" />

@@ -1,0 +1,194 @@
+# Decisions, measurements and traps
+
+What the code of Battle Cats Plan Clicker doesn't say by itself. [README.md](README.md) says what the app does
+and how to build and test it.
+
+## Decisions
+
+- **Single draws only**, never the 10-draw button, so that every prize is checked before the next draw.
+- **Stop instead of guessing.** On a wrong prize or an unknown screen the app doesn't tap any more and leaves
+  the game as it is.
+- **English game text only.** Buttons and names are recognised as pictures, and each language has others.
+- **Base upgrades are maxed**, so the blue orbs show "Trade for Ticket".
+- **A name without a picture:** the app pauses, shows it, lets the user confirm, and saves it.
+- **Before a run it asks for the default system font and no blue light filter.** The game writes the names in the
+  system's font, and some things are told apart by their colors.
+- **It always shares the whole screen**, never a single app. That goes for "Only watch" too. See the traps below.
+- **A small app of its own** and not a fork of Smart AutoClicker, whose scenarios don't know that draw 37 should
+  be a certain item. None of its code was needed.
+- **No log file.** The app writes to Android's log: `adb logcat -s PlanClicker`.
+- **No OpenCV.** Up to version 0.3 the app was 90 MB, 82 of which were OpenCV. The reader now has the few functions
+  it needs itself: `Scaled` makes the screen smaller, `Search` finds one picture in another and groups pixels, `Png`
+  opens files. `LikeOpenCvTest` compares them with OpenCV. To be sure, both versions also read the screenshots in
+  14 sizes and positions (1,414 readings) and every frame of the recording (1,715): the screen, every spot to tap
+  and the ticket count were the same each time, and the right name's score changed by 0.0004 at most.
+- **Real names in the release build** (`-dontobfuscate`), so that error messages stay readable. It costs 20 KB.
+
+## How it's built
+
+- `core`: the plan importer (`PlanReader`) and the loop (`PlanRunner`), a pure state machine that is given looks at
+  the screen and answers with taps. `FakeGame` is a pretend game that loses taps, reacts late and gives wrong
+  prizes, for random tests of both ways to use the loop: tapping and watching.
+- `vision`: `ScreenReader` turns a picture of the screen into what it shows: which screen, which buttons and where,
+  the name of the prize, the ticket count.
+- `app`: `ScreenCapture` takes the pictures, `Watcher` runs the loop, `Front` tells whether the game is in front,
+  `TapService` is the accessibility service that makes the taps, and `Overlay` draws the bar, the arrow and the
+  cards.
+- `standin`: an app that looks like the game and reacts to real touches with the rules of `FakeGame`, for trying the
+  whole app on an emulator. It can be slow, lose taps, give a wrong prize or show a message.
+
+## Plan file (version 1)
+
+The site writes it in `src/exportPlan.js`. An example is `core/src/test/resources/sample-plan.json`.
+
+`start` = seed, last item and tickets. `draws` = in order: `pos`, `banner`, `item`, `seed` (the seed
+right after that draw) and `target` on wanted items. `link` reopens the site. To hand progress back
+after a stop, replace `s`, `last` and `t` in the link's `#...` part with the last finished draw's seed
+and item, and the tickets left (normal.lucky.luckyG): `Plan.linkAfter`.
+
+Banner ids: `n` Normal, `np` Normal+, `cf` Catfruit, `ce` Catseye, `lt` Lucky, `ltg` Lucky G.
+Item ids and each banner's pool: `src/engine/banners.js` in the site, copied to `Catalogue.kt`. A test
+compares them with `site-catalogue.json`.
+
+## Measured facts
+
+"Game units" = screen scaled to 900 px high. The game scales by height only; side margins and notches
+shift things horizontally, so x must always come from detection.
+
+- Buttons and names matched at 0.95 to 1.00 across devices. Use 0.85 as the threshold for buttons.
+- Matching ignores brightness: a greyed "Try once!" (0 tickets) scores 0.88 and an "Ok" behind a dialog
+  0.99, so brightness is checked too.
+- A button is searched at a quarter of the size first, where there is 16 times less to compare. The right
+  place scored 0.63 or more there and was the best one every time, on all screenshots in 8 sizes and positions.
+  The three best places above 0.4 are then compared at half size, and the best of those at full size.
+- Time to read one picture on an Android 11 emulator, with OpenCV and without: banner screen 37-48 and 30-33 ms,
+  prize 16-21 and 22-24 ms, anything else 4-30 and 6-17 ms. A debug build takes about 1.6 times as long.
+  In the game the app looks every 150 ms, and at most 162 ms passed on a Redmi Note 8T, 153 in MuMu Player.
+- Selected banner: solid yellow (255,240,0) or magenta (255,0,255) ring at y 83-88 above its tab. The
+  title bar can't tell Normal+ from Catseye.
+- A screen wipe can show "Try once!" before the rest: require the ring and "Storage" as well.
+- "Try once!" moves right when the 10-draw button is absent (1 or 0 tickets).
+- "Lucky Capsules" may show a video badge and a red "Draw for Free!" button. A tab can vanish at
+  0 tickets. Find the tabs again before every draw.
+- During a roll the title bar is the only thing left that the reader knows.
+- Ticket count: yellow digits 41 px apart in a black pill at the bottom. The last digit's place is
+  measured from the end of the pill, on rows above and below the digits (`PILL_ROWS`). The highest count
+  on any screenshot is 999, which may be where the game stops counting: how 1,000 or more would look
+  isn't known.
+- Trading base upgrades gives Rare Tickets, one for every five. It never changes the counts above.
+- Names: right 0.984 or more, closest wrong one at least 0.073 behind (Catamin [B]/[C]). Compare against
+  the banner's whole pool, require 0.95 and a clear gap to the runner-up.
+- Names are cut by a rule, not by eye, and some lose their first letters: the picture for Axe Cat says
+  "e Cat". Letters that touch count as one, and anything wider than 45 px is dropped. The reader cuts
+  the same way, so they match. Make new ones with `ScreenReader.namePicture()`, never by hand.
+- Names to know: Accounting is "Bounty Up"; Lucky G shows "XP 100000" and "XP 500000", other banners
+  "100000 XP". `100k-xp-beta` is Lucky G's 100K XP.
+- In MuMu Player and on a Redmi Note 8T every button reacted to the app's first tap, within 0.25 to 0.7 s. Only
+  the "Traded" message takes no taps while it comes up: one after 0.3 s did nothing, one after 1.3 s closed it.
+- Timing: result readable about 5.5 s after tapping "Try once!", with one tap as the white flash fades.
+  Whole cycle about 7 s for an item and 10-11 s for a cat or orb. Between draws, a quick player leaves
+  the banner screen up for only 0.6 s, and a prize for 1.1 s. The app needs 8 s for an item, 10 s for a cat and
+  11 s for a base upgrade, with a change of banner included.
+
+## No reference image yet
+
+Cat Jobs (Lucky, Catfruit), 50K XP, 200K XP, the five Catfruit Seeds, the five Catfruits, Epic Catfruit
+and Catfruit's 500K XP. The app asks about them. Epic Catfruit, and the Normal and Catfruit tabs, are
+only known from internet images.
+
+## Loop per draw
+
+1. Wait for the banner screen (ring + Storage), the same in 2 looks in a row.
+2. Compare the ticket count with the last one, less the draws since. Fewer: something was drawn that
+   wasn't seen, so stop.
+3. Wrong banner: tap its tab and return to 1. Tab missing: stop.
+4. Tap "Try once!" once.
+5. Poll. After 5 s without a result, tap an empty spot away from every button; repeat slowly.
+   Still on the banner screen with the same count: the tap was lost, retry. Count changed but no result
+   seen: stop.
+6. Read the name in 2 looks. Different from the plan: stop.
+7. Save progress, then finish by item kind:
+   - cat or Li'l cat: Exchange for NP/XP > Exchange for NP > Yes
+   - base upgrade: Trade for Ticket > Yes > tap anywhere on the "Traded" message
+   - anything else: Ok
+8. Back on the banner screen: the count must be exactly one lower. Otherwise stop.
+
+Never tap: Try 10 times, Draw for Free, Use now, Exchange for XP, Change to XP, Cat Food, Storage, back,
+No, X, the side arrows.
+
+## Between two runs
+
+A run can end in the middle of a draw. Starting again would then make that draw twice and waste a ticket, as
+the seed has moved on. Two things prevent it:
+
+- `PlanStore.trouble` remembers that the last draw may have been made. The next start asks what it gave. After
+  a wrong prize the plan can't go on at all.
+- `PlanStore.tickets` remembers how many tickets there should be. If the banner screen shows fewer, the run
+  ends before the first tap, whatever the user has answered.
+
+## Traps, and what guards against them
+
+- **"Ok" sits where a roll button appears next**: "Try 10 times!", or "Try once!" for the last ticket. A
+  second tap on "Ok" that the game takes in late would roll. So the loop taps "Ok" where the next
+  screen has its gap between both buttons, and taps only once when it can't tell where that is.
+- **One odd look**: a single blurred frame of the recording read as another screen. Good news needs 2
+  looks, bad news 3 looks and 1.5 s.
+- **A quick player** can roll again between two looks, so watching has its own timing
+  (`Timing.WATCHING`), and every prize is checked, also one whose roll wasn't seen. A stall can hide a
+  whole draw: only a ticket count from before can clear that up.
+- **Smart AutoClicker's detector** stops taking in new pictures 10 minutes after it starts inside any
+  other app. Its matching would go on, and tap, using an old picture. This app has its own.
+- **The overlay is in the pictures too**, so its windows stay off everything the reader looks at.
+- **A tap by the app ends any touch that is under way**, also the user's. A press on Stop could get lost that
+  way, so Stop reacts as soon as the finger is down. Measured on Android 11 and 14 with the app tapping all
+  the time: Stop felt 80 of 80 presses, and 15 of them were cut off before the finger was up again. Test this
+  with `adb emu event mouse`, which is like a finger. `adb shell input tap` counts as the same device as the
+  app's taps, and Android drops one of the two.
+- **Which app is in front**: Android tells the service whose window opened last, but that can be a small one,
+  such as another app's bar. So `Front` also needs the pictures: it doesn't tap until they have shown the game
+  for 2 s after such a window, and ends the run if they don't show it for 2 s. Pictures from before the window
+  don't count, as the screen capture can get stuck. While Android's own notifications are open, it only waits:
+  a tap to skip the animation would land right on the quick settings.
+- **After a forced stop** Android keeps an accessibility service off, and sometimes shows its switch as on.
+  Turning it off and on again helps, and the app says so.
+- **On Android 14 and newer** the user can share a single app. The app asks for the whole screen instead
+  (`createConfigForDefaultDisplay`), because with a single app Android leaves everything else out of the
+  pictures: notifications, messages of other apps, a call. The app would see the game as if nothing covered it,
+  and tap on what does. For watching only it would be harmless.
+- **The capture mustn't change its size when the screen turns.** On Android 16 the picture then sometimes
+  stayed fitted to the old shape, small and cut off in a corner, and the game wasn't recognised any more. So
+  `ScreenCapture` always has the size of the phone on its side, like the game.
+- **A screen that stands still sends no pictures**, and that's fine. Starting the capture afresh to get one
+  makes the app blind for up to 3 s on a slow phone.
+- **An emulator's display can get stuck** and drop nearly every frame. `ReplayActivity` logs how many
+  were dropped: if it's many, restart the emulator before looking for a bug. A new Android 16 emulator needs
+  4.5 GB of memory and a few minutes to settle down: before that, apps "aren't responding".
+
+## Making a release
+
+Android installs an update only if it's signed with the same key as the app that's already there. That key isn't in
+this repository. Without it, or without its password, nobody can update the app any more, so keep a copy of both.
+
+1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`.
+2. Run the tests, and then `./gradlew :app:assembleRelease`.
+3. Sign the result again with the real key. This replaces the debug key's signature and asks for the password:
+
+   ```bash
+   apksigner sign --ks plan-clicker.jks --out battle-cats-plan-clicker-<version>.apk \
+     app/build/outputs/apk/release/app-release.apk
+   ```
+
+4. Attach that file to a new release on GitHub, with the version as its tag.
+
+The key was made once, with:
+
+```bash
+keytool -genkeypair -keystore plan-clicker.jks -alias plan-clicker -keyalg RSA -keysize 4096 \
+  -validity 10000 -dname "CN=Battle Cats Plan Clicker"
+```
+
+## What's left
+
+- Longer plans in the game, and draws on Normal and Catfruit. Nobody has tried those yet.
+- Pictures of the names above.
+- How the game shows 1,000 tickets or more.

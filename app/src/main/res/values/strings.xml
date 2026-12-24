@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Battle Cats Plan Clicker</string>
+    <string name="mode">Follows your plan in the game. It taps for you, or only shows you what to tap. Either way, it checks every result and stops when one isn\'t as planned.</string>
+
+    <string name="plan">Plan</string>
+    <string name="no_plan">No plan yet. Make one on the site and use \"Export for auto-clicker\" there. Then open that file here.</string>
+    <string name="go_to_site">Go to the site</string>
+    <string name="site" translatable="false">https://bc-normal-gacha.xirba13.com</string>
+    <string name="open_plan">Open plan file</string>
+    <string name="plan_unreadable">That file can\'t be opened.</string>
+    <string name="stop_first">Press Stop first. The app is still following the other plan.</string>
+    <plurals name="draws">
+        <item quantity="one">%d draw</item>
+        <item quantity="other">%d draws</item>
+    </plurals>
+    <string name="wanted">Wanted: %s</string>
+    <string name="tickets_needed">Tickets still needed: %s</string>
+    <string name="will_ask">I have no picture of these names yet, so I\'ll ask you when they come up: %s</string>
+
+    <string name="progress">Progress</string>
+    <string name="done_of">%1$d of %2$d draws done.</string>
+    <string name="next_draw">Next: %1$s on %2$s (%3$s).</string>
+    <string name="all_done">All the draws are done.</string>
+    <string name="start_over">Start over</string>
+    <string name="start_over_question">Go back to the first draw? This plan only fits if the game is where it was when you exported it.</string>
+    <string name="cancel">Cancel</string>
+    <string name="open_site">Open on the site</string>
+    <string name="copy_link">Copy link</string>
+    <string name="copy_new_seed_link">Copy new seed link</string>
+    <string name="link_copied">Link copied</string>
+
+    <string name="before">Before you start</string>
+    <string name="before_text">• Set the game\'s language to English.\n• Use the default system font.\n• Turn off blue light filters and anything else that changes the screen\'s colors.\n• Max out your base upgrades, so that they can be traded for tickets.\n• Open Cat Capsules in the game.\n• Don\'t draw anything that isn\'t in the plan: it would change every later result.\n• While it taps, keep your hands off the game. You can always press Stop.</string>
+    <string name="start_tapping">Start tapping</string>
+    <string name="start_watching">Only watch</string>
+    <string name="overlay_needed">To show the next step and the Stop button over the game, this app needs the permission \"Display over other apps\". If the next screen shows a list, choose this app there. Then turn the permission on and come back.</string>
+    <string name="allow">Continue</string>
+    <string name="taps_needed">To tap for you, this app has to be turned on under Accessibility. It only taps in the game, and only while it follows a plan.\n\nThe game\'s terms may forbid this. Use it at your own risk.\n\nOn the next screen, look for this app, maybe under \"Downloaded apps\". Turn it on and come back. Android will warn you about full control, as it does for every app in that list.</string>
+    <string name="taps_off">I still can\'t tap.\n\nIf the switch is already on, turn it off and on again.\n\nIf Android doesn\'t let you turn it on, open this app\'s info, tap the three dots there and choose \"Allow restricted settings\". Then try again.\n\n\"Only watch\" works without it.</string>
+    <string name="taps_blocked">Android\'s Advanced Protection is on, and it can keep apps like this one from tapping. \"Only watch\" works anyway.</string>
+    <string name="app_info">App info</string>
+    <string name="tap_service">Taps in Battle Cats for you, only while this app follows a plan that you started.</string>
+    <string name="capture_refused">Without screen capture I can\'t see the game.</string>
+    <string name="game_not_found">Now open the game.</string>
+
+    <string name="channel">Watching a plan</string>
+    <string name="watching">Watching the game</string>
+    <string name="tapping">Tapping in the game</string>
+    <string name="stop">Stop</string>
+    <string name="draw_status">Draw %1$d of %2$d: %3$s on %4$s</string>
+    <string name="draw_checked">Draw %1$d of %2$d: %3$s, as planned</string>
+    <string name="tap_tab">Tap the %s tab</string>
+    <string name="tap_target">Tap %s</string>
+    <string name="tapping_tab">Tapping the %s tab</string>
+    <string name="tapping_target">Tapping %s</string>
+    <string name="wait">Wait…</string>
+    <string name="where">Open Cat Capsules in the game, in English</string>
+    <string name="unknown_screen">Unknown screen. Go back to Cat Capsules</string>
+
+    <string name="question">The plan says %s. I have no picture of that name yet. Is this it?</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="finished">All the draws of the plan are done.</string>
+    <string name="stopped_by_you">Stopped.</string>
+    <string name="capture_ended">Screen sharing was stopped, so I can\'t see the game any more.</string>
+    <string name="game_left">I stopped because the game isn\'t in front any more.</string>
+    <string name="taps_turned_off">I stopped because I can\'t tap any more. The permission was turned off.</string>
+    <string name="failed">Something went wrong: %s</string>
+    <string name="not_counted">At least one more ticket was used on a draw that I couldn\'t confirm. The link to the site is from before that draw.</string>
+    <string name="maybe_not_counted">\"Try once!\" had just been tapped, so one more ticket may have been used. The link to the site is from before that draw.</string>
+    <string name="close">Close</string>
+
+    <string name="last_draw_question">The last run ended around draw %1$d, which should give %2$s on %3$s. What happened?</string>
+    <string name="last_draw_made">It gave %s</string>
+    <string name="last_draw_wrong">It gave something else</string>
+    <string name="last_draw_not_made">That draw wasn\'t made</string>
+    <string name="plan_broken">The game gave something else, so the rest of this plan won\'t come true. Make a new plan on the site and open it here.</string>
+</resources>

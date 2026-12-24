@@ -1,0 +1,60 @@
+{
+  "format": "battle-cats-normal-gacha-plan",
+  "version": 1,
+  "link": "https://bc-normal-gacha.xirba13.com/#s=42&t=30.8.5&b=np,ce,lt,ltg&i=dark-catseye,uber-rare-catseye,catamin-c,treasure-radar",
+  "start": {
+    "seed": 42,
+    "lastItem": "",
+    "tickets": {
+      "normal": 30,
+      "lucky": 8,
+      "luckyG": 5
+    }
+  },
+  "uses": {
+    "normal": 30,
+    "lucky": 4,
+    "luckyG": 5
+  },
+  "draws": [
+    {"pos":"1A","banner":"np","item":"accounting","seed":2315584546},
+    {"pos":"2A","banner":"np","item":"lizard-cat","seed":2729071980},
+    {"pos":"3A","banner":"lt","item":"30k-xp","seed":3540868897},
+    {"pos":"4AR","banner":"ce","item":"special-catseye","seed":3304920217},
+    {"pos":"5B","banner":"np","item":"research","seed":935912712},
+    {"pos":"6B","banner":"ltg","item":"catamin-c","seed":506881580,"target":true},
+    {"pos":"7B","banner":"np","item":"cat","seed":3996497164},
+    {"pos":"8B","banner":"np","item":"lizard-cat","seed":1987773129},
+    {"pos":"9B","banner":"np","item":"cat-energy","seed":1659128354},
+    {"pos":"10B","banner":"lt","item":"lil-gross-cat","seed":1521992225},
+    {"pos":"11B","banner":"ce","item":"uber-rare-catseye","seed":4157994434,"target":true},
+    {"pos":"12B","banner":"np","item":"cat-energy","seed":3887933576},
+    {"pos":"13B","banner":"np","item":"study","seed":1246354018},
+    {"pos":"14B","banner":"np","item":"cat","seed":3226708212},
+    {"pos":"15B","banner":"ce","item":"uber-rare-catseye","seed":3146576709,"target":true},
+    {"pos":"16B","banner":"np","item":"titan-cat","seed":1385226035},
+    {"pos":"17B","banner":"np","item":"cat-energy","seed":2415341673},
+    {"pos":"18B","banner":"np","item":"cat-cannon-charge","seed":849353477},
+    {"pos":"19B","banner":"ltg","item":"catamin-c","seed":1823445442,"target":true},
+    {"pos":"20B","banner":"ltg","item":"100k-xp-beta","seed":566634376},
+    {"pos":"21B","banner":"np","item":"study","seed":3939663773},
+    {"pos":"22B","banner":"np","item":"worker-cat-wallet","seed":4093766670},
+    {"pos":"23BR","banner":"np","item":"bird-cat","seed":3046435529},
+    {"pos":"25A","banner":"np","item":"research","seed":1879832712},
+    {"pos":"26A","banner":"np","item":"cow-cat","seed":254042297},
+    {"pos":"27A","banner":"np","item":"cat-cannon-attack","seed":4227248355},
+    {"pos":"28A","banner":"np","item":"superfeline","seed":3902848263},
+    {"pos":"29A","banner":"lt","item":"treasure-radar","seed":500436878,"target":true},
+    {"pos":"30A","banner":"np","item":"fish-cat","seed":656414704},
+    {"pos":"31A","banner":"np","item":"cat-energy","seed":545353446},
+    {"pos":"32A","banner":"ltg","item":"catamin-c","seed":2202590832,"target":true},
+    {"pos":"33A","banner":"np","item":"worker-cat-rate","seed":2251746271},
+    {"pos":"34A","banner":"np","item":"gross-cat","seed":2158884902},
+    {"pos":"35A","banner":"np","item":"fish-cat","seed":2977739685},
+    {"pos":"36A","banner":"np","item":"worker-cat-rate","seed":1791703983},
+    {"pos":"37A","banner":"lt","item":"10k-xp","seed":4164583716},
+    {"pos":"38A","banner":"np","item":"gross-cat","seed":2628831548},
+    {"pos":"39A","banner":"np","item":"study","seed":2158830462},
+    {"pos":"40A","banner":"ltg","item":"catamin-c","seed":2256201768,"target":true}
+  ]
+}
