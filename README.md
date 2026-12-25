@@ -9,7 +9,8 @@ only shows you what to tap.
 > stops as soon as something doesn't match the plan, but try a short plan first.
 
 It isn't made or approved by PONOS, who make The Battle Cats. Their terms may
-forbid auto-clickers and tools like this one. Use it at your own risk.
+forbid auto-clickers and tools like this one. **Use it at your own risk:** the
+creator of this app is not responsible for any bans or lost accounts.
 
 ## What it does
 
