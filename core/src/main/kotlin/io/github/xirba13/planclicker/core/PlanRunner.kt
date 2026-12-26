@@ -125,8 +125,9 @@ class PlanRunner(val plan: Plan, done: Int = 0, private val timing: Timing = Tim
     /** [Screen.Roll.gapX] before the last roll. */
     private var gapX: Int? = null
 
-    /** For how long I saw nothing, all in all, since the tickets were counted. */
+    /** For how long I saw nothing, all in all, since the tickets were counted, and since the last prize was checked. */
     private var blindFor = 0L
+    private var blindSincePrize = 0L
 
     /** Since when there is nothing but the game's title. Rolls look like that. */
     private var titleOnlySince: Long? = null
@@ -165,14 +166,17 @@ class PlanRunner(val plan: Plan, done: Int = 0, private val timing: Timing = Tim
         if (look.screen is Screen.Roll) glimpse = look.screen
         titleOnlySince = if (look.screen == Screen.Unknown(inGame = true)) titleOnlySince ?: now else null
 
-        if (blind >= LONG_GAP && (glimpse != null || ticketsLeft.isNotEmpty())) blindFor += blind
+        if (blind >= LONG_GAP && (glimpse != null || ticketsLeft.isNotEmpty())) {
+            blindFor += blind
+            blindSincePrize += blind
+        }
 
         val s = step
         // A whole roll fits in a long enough gap between looks, so it can't be ruled out any more.
         if (s is Step.Rolling && s.leftAt == null && blind > MAX_GAP) s.leftAt = now - blind
         if (tapped != null && now - tapAt < timing.settle) return Action.Wait
         val before = troubleLooks
-        val action = when (s) {
+        val action = if (look.screen == Screen.StorageFull && s != Step.Asking) storageFull(s, look) else when (s) {
             is Step.Arriving -> arriving(s, look)
             Step.Choosing -> choosing(look)
             is Step.Rolling -> rolling(s, look)
@@ -197,6 +201,30 @@ class PlanRunner(val plan: Plan, done: Int = 0, private val timing: Timing = Tim
         } else stop(Why.USER_SAID_NO, "${title(draw)} should be ${draw.item.name}, and you said it isn't.")
     }
 
+    /**
+     * The game refused to draw. That can happen before any draw, and in every step, as the user can be quicker than the
+     * looks. No ticket is gone for it, but the message only comes up over the banner screen: whatever was there before
+     * is over.
+     */
+    private fun storageFull(s: Step, look: Look): Action {
+        if (s is Step.Reading) {
+            s.gone = true
+            return reading(s, look)
+        }
+        if (!steady) return Action.Wait
+        if (draw == null) return Action.Done.also { end = it }
+        // A roll that I saw has given something by now, and then the user tried once more. No roll is any quicker.
+        val isMissed = s is Step.Rolling && s.isSeen && now - (s.leftAt ?: now) >= timing.firstSkip
+        enter(Step.Choosing)
+        val advice = "The Cat Storage is full, so the game can't draw anything. Leave at least one empty space in it and start again."
+        // The message covers the tickets, and a missed draw can have used another kind than the one seen last.
+        return stop(Why.STORAGE_FULL, listOfNotNull(advice, blindness(blindSincePrize)).joinToString(" "), isMissed)
+    }
+
+    /** What to say after seeing nothing for so many [ms] that a whole draw could have been made. */
+    private fun blindness(ms: Long): String? =
+        if (ms < timing.blind) null else "I couldn't see the game for ${ms / 1_000} seconds, so I can't tell whether something was drawn."
+
     private fun arriving(s: Step.Arriving, look: Look): Action {
         val screen = look.screen
         unseenRoll(look, s.drawn)?.let { return it }
@@ -216,7 +244,7 @@ class PlanRunner(val plan: Plan, done: Int = 0, private val timing: Timing = Tim
             is Screen.Result -> judge(screen, last) == Verdict.Expected
             is Screen.NpOrXp, is Screen.NpConfirm -> last.item.kind == ItemKind.CAT
             is Screen.TradeConfirm, Screen.Traded -> last.item.kind == ItemKind.UPGRADE
-            is Screen.Roll, is Screen.Unknown -> false
+            is Screen.Roll, Screen.StorageFull, is Screen.Unknown -> false
         }
     }
 
@@ -233,9 +261,7 @@ class PlanRunner(val plan: Plan, done: Int = 0, private val timing: Timing = Tim
         val isSame = last?.banner?.ticket == kind
         when {
             there == null -> return if (isSame && left != null) waiting(timing.screen, "I can't read how many $tickets are left.") else null
-            left == null -> if (blindFor >= timing.blind) return whenSure(
-                Why.RESULT_MISSED, "I couldn't see the game for ${blindFor / 1_000} seconds, so I can't tell whether something was drawn.",
-            )
+            left == null -> blindness(blindFor)?.let { return whenSure(Why.RESULT_MISSED, it) }
             // Whether the game counts past 999 isn't known. If it doesn't show more, a draw won't change it.
             there == COUNTER_END && left >= COUNTER_END - 1 -> Unit
             there < left && last == null -> return whenSure(
@@ -374,6 +400,7 @@ class PlanRunner(val plan: Plan, done: Int = 0, private val timing: Timing = Tim
         ticketsLeft[draw.banner.ticket]?.let { ticketsLeft[draw.banner.ticket] = it - 1 }
         done++
         attempts = 0
+        blindSincePrize = 0
         enter(next)
         return next
     }
@@ -449,7 +476,7 @@ class PlanRunner(val plan: Plan, done: Int = 0, private val timing: Timing = Tim
             is Screen.Unknown -> "unknown"
             is Screen.Roll -> Triple(screen.banner, screen.tickets, screen.tryOnce != null)
             is Screen.Result -> "result" to screen.names.firstOrNull { it.score >= MIN_SCORE }?.item
-            is Screen.NpOrXp, is Screen.NpConfirm, is Screen.TradeConfirm, Screen.Traded -> screen.javaClass
+            is Screen.NpOrXp, is Screen.NpConfirm, is Screen.TradeConfirm, Screen.Traded, Screen.StorageFull -> screen.javaClass
         }
         if (what != seen) {
             seen = what

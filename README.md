@@ -47,6 +47,8 @@ When you only watch, wait for "as planned" in the bar before you close a prize.
 - **No blue light filter**, or anything else that changes the screen's colors.
   The app tells some things apart by their color, such as which banner is chosen.
 - **Maxed base upgrades**, so that they can be traded for tickets.
+- **At least one empty space in the Cat Storage.** When it's full, the game
+  doesn't draw.
 - **The right seed and last item** on the site. If one is wrong, the prizes
   won't match and the app stops.
 - **No draws outside the plan** on these banners. Each one moves the seed and
@@ -89,6 +91,7 @@ It leaves the game as it is and says why when:
 - the prize isn't the planned one, or was closed before it could be read
 - the ticket count doesn't fit the draws it saw
 - the plan needs a banner that isn't on screen, or a ticket you don't have
+- the Cat Storage is full, so the game can't draw
 - the game doesn't react, or shows something it doesn't know
 - it couldn't see the game for so long that it can't tell what happened
 - you press **Stop** in the bar, in the notification or in the app
@@ -116,11 +119,11 @@ until the next run. When you press **Stop** or go to another app, it keeps none.
 
 - tapping in the game itself, with Normal+, Catseye, Lucky Ticket and Lucky Ticket
   G: plans of 9 and 15 draws in MuMu Player (Android 15), and of 13 and 9 draws on
-  a Redmi Note 8T (Android 11). It also noticed a plan that didn't fit the game,
-  and stopped
+  a Redmi Note 8T (Android 11). It also stopped on both at a full storage, and on
+  the Redmi at plans that didn't fit the game
 - the game itself, while somebody played and the app watched: a plan of 7 draws in
   MuMu Player and one of 5 draws on a Redmi Note 8T
-- 101 screenshots from an emulator and three phones, also scaled to 720p, 1080p
+- 104 screenshots from an emulator and three phones, also scaled to 720p, 1080p
   and 1440p screens
 - a recording of five draws, on a PC and played on emulators with Android 11
   (1600x900) and Android 16 (2400x1080)

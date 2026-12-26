@@ -143,6 +143,7 @@ class Screenshots(
                 if (screen is Screen.TradeConfirm) on("Yes, trade", screen.yes, game) else problems += "$screen"
             }
             "traded" -> if (screen != Screen.Traded) problems += "$screen"
+            "storage-full" -> if (screen != Screen.StorageFull) problems += "$screen"
             else -> error(shown)
         }
         return problems

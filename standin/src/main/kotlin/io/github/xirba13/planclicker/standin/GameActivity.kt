@@ -52,8 +52,9 @@ class GameActivity : Activity() {
 
 /**
  * Settings, one per line: `normal=20`, `lucky=20` and `luckyG=20` (tickets), `banner=np` (the first one on screen),
- * `wrong=2:axe-cat` (the second draw gives an Axe Cat), `lost=0.1` (a tenth of all touches do nothing), `slowness=2`,
- * `okFreeze=4000` (for so long "Ok" seems dead), `popup=9000` (when a message comes up) and `seed=1` (for the luck).
+ * `wrong=2:axe-cat` (the second draw gives an Axe Cat), `full=2` (there the storage is full, until "Storage" is touched),
+ * `lost=0.1` (a tenth of all touches do nothing), `slowness=2`, `okFreeze=4000` (for so long "Ok" seems dead),
+ * `popup=9000` (when a message comes up) and `seed=1` (for the luck).
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 private class GameView(context: Context, private val folder: File) : View(context) {
@@ -71,6 +72,7 @@ private class GameView(context: Context, private val folder: File) : View(contex
         slowness = setting("slowness", "1").toDouble(),
         keepsLateTaps = true,
         okFreeze = setting("okFreeze", "0").toLong(),
+        fullAt = setOfNotNull(setting("full", "").toIntOrNull()?.minus(1)),
         random = random,
     ).also { it.popupAt = SystemClock.uptimeMillis() + setting("popup", "999999999").toLong() }
 
@@ -101,6 +103,7 @@ private class GameView(context: Context, private val folder: File) : View(contex
             is Screen.NpConfirm -> "np-confirm"
             is Screen.TradeConfirm -> "trade-confirm"
             Screen.Traded -> "traded"
+            Screen.StorageFull -> "storage-full"
             is Screen.Unknown -> if (!screen.inGame) "popup" else if (game.rolls.size > game.putAway.size) "rolling" else "nothing"
         }
         if (name != shown) {

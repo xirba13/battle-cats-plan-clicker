@@ -29,6 +29,8 @@ class FakeGame(
     private val okFreeze: Long = 0,
     private val missingTabs: Set<Banner> = emptySet(),
     private val noReference: Set<String> = emptySet(),
+    /** Before these draws, counted from 0, the storage is full, until someone makes room. */
+    fullAt: Set<Int> = emptySet(),
     private val random: Random = Random(1),
 ) {
     private class Button(val name: String, val x: IntRange, val y: IntRange, val press: (Long) -> Unit) {
@@ -45,11 +47,13 @@ class FakeGame(
         /** Takes no taps until [readyAt]. */
         class Traded(val readyAt: Long) : State
         class Changing(val shown: Screen, val until: Long, val next: State) : State
+        data object Full : State
         data object Popup : State
     }
 
     private var state: State = State.Banners
     private val lateTaps = mutableListOf<Spot>()
+    private val fullAt = fullAt.toMutableSet()
 
     /** Banners rolled, in order. */
     val rolls = mutableListOf<Banner>()
@@ -59,6 +63,7 @@ class FakeGame(
     var popupAt = Long.MAX_VALUE
     val prizeOnScreen: Item? get() = (state as? State.Prize)?.item
     val popupOnScreen get() = state == State.Popup
+    val fullOnScreen get() = state == State.Full
 
     private fun tabs(): List<Banner> = listOf(Banner.NORMAL_PLUS, Banner.CATSEYE, Banner.LUCKY, Banner.LUCKY_G)
         .filter { it !in missingTabs && (it.ticket == Ticket.NORMAL || tickets.getValue(it.ticket) > 0) }
@@ -124,6 +129,12 @@ class FakeGame(
         if (banner !in tabs()) banner = tabs().first()
     }
 
+    /** Someone goes to the storage and takes something out. */
+    fun makeRoom() {
+        fullAt -= rolls.size
+        backToBanners()
+    }
+
     private fun buttons(): List<Button> = with(layout) {
         val anywhere = 0..5000
         when (val s = state) {
@@ -143,7 +154,7 @@ class FakeGame(
                     val x = if (count >= 2) right - 950..right - 758 else right - 577..right - 385
                     add(Button("Draw for Free!", x, 685..815) {})
                 }
-                add(Button("Storage", left + 170..left + 295, 688..812) {})
+                add(Button("Storage", left + 170..left + 295, 688..812) { makeRoom() })
                 add(Button("back", left + 8..left + 138, 762..892) {})
                 add(Button("left arrow", left + 10..left + 62, 300..432) {})
                 add(Button("right arrow", right - 62..right - 10, 300..432) {})
@@ -187,6 +198,7 @@ class FakeGame(
                     change(t, 800, State.Banners)
                 }
             })
+            State.Full -> listOf(Button("Ok, it's full", middle + 190..middle + 424, 545..644) { t -> change(t, 100, State.Banners) })
             State.Popup -> listOf(Button("popup", anywhere, anywhere) {})
             is State.Changing -> emptyList()
         }
@@ -194,6 +206,8 @@ class FakeGame(
 
     private fun roll(t: Long) {
         val n = rolls.size
+        // At first there is only the dark screen behind the message.
+        if (n in fullAt) return change(t, 100, State.Full, Screen.Unknown(false))
         val expected = plan.draws.getOrNull(n)
         rolls += banner
         tickets.merge(banner.ticket, -1, Int::plus)
@@ -227,6 +241,7 @@ class FakeGame(
             is State.NpConfirm -> Screen.NpConfirm(at("Yes, for NP"))
             State.TradeConfirm -> Screen.TradeConfirm(at("Yes, trade"))
             is State.Traded -> Screen.Traded
+            State.Full -> Screen.StorageFull
             State.Popup -> Screen.Unknown(false)
             is State.Changing -> s.shown
         }

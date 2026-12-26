@@ -50,6 +50,7 @@ class ScreenReader(private val references: References) {
             lit(Mark.TRADED) -> Screen.Traded
             lit(Mark.OK) -> result(find(Mark.OK)!!)
             lit(Mark.STORAGE) -> roll() ?: unknown()
+            lit(Mark.STORAGE_FULL) -> Screen.StorageFull
             else -> unknown()
         }
 

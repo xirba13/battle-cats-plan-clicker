@@ -47,6 +47,12 @@ sealed interface Screen {
 
     /** "Traded 1 capsule toward a Rare Ticket!", closed by a tap anywhere. */
     data object Traded : Screen
+
+    /**
+     * "Unable to draw a Cat Capsule as there is no more space in the Cat Storage." It comes up instead of the roll, and
+     * no ticket is used.
+     */
+    data object StorageFull : Screen
 }
 
 /** One look at the phone's screen. [blank] is a point with no button on any of the known screens. */

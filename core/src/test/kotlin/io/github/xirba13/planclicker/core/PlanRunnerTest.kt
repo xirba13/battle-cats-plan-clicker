@@ -292,6 +292,76 @@ class PlanRunnerTest {
     }
 
     @Test
+    fun `stops when the storage is full, and goes on once there is space`() {
+        val plan = plan(Banner.NORMAL_PLUS to "cat", Banner.CATSEYE to "30k-xp", Banner.NORMAL_PLUS to "study")
+        for (layout in Layout.ALL) for (at in plan.draws.indices) for (isThere in listOf(false, true)) {
+            val game = FakeGame(plan, plan.tickets.toMutableMap(), Banner.NORMAL_PLUS, layout, fullAt = setOf(at))
+            // The message can also be there from the beginning.
+            if (isThere) (game.screen() as Screen.Roll).tryOnce!!.let { if (at == 0) game.tap(0, it) }
+            val runner = PlanRunner(plan)
+            val phone = FakePhone(game, runner)
+            val story = "${layout.name}, draw $at"
+            val end = phone.run() as Action.Stop
+            assertEquals(story, Why.STORAGE_FULL, end.why)
+            assertEquals("The Cat Storage is full, so the game can't draw anything. Leave at least one empty space in it and start again.", end.message)
+            assertEquals(story, at, runner.done)
+            assertEquals(story, plan.draws.take(at).map { it.banner }, game.rolls)
+            // The game used no ticket, so nobody has to say what became of this draw.
+            assertFalse(story, runner.unconfirmed || runner.inDoubt)
+            // The message stays on screen.
+            assertTrue(story, game.fullOnScreen)
+            assertEquals(story, "Try once!", game.pressed.last())
+            assertNoForbiddenTaps(game)
+
+            // With the message still there, the next run says the same.
+            val again = PlanRunner(plan, runner.done, tickets = runner.tickets)
+            assertEquals(story, end, FakePhone(game, again).run())
+            game.makeRoom()
+            assertEquals(story, Action.Done, FakePhone(game, PlanRunner(plan, again.done, tickets = again.tickets)).run())
+            assertEquals(story, plan.draws.map { it.banner }, game.rolls)
+            assertEquals(story, expectedPutAway(plan.draws), game.putAway)
+        }
+    }
+
+    /** With the storage full, the game reacts at once. Waiting for a roll that doesn't come took half a minute. */
+    @Test
+    fun `stops soon after the storage turns out to be full`() {
+        val plan = plan(Banner.NORMAL_PLUS to "cat")
+        val phone = FakePhone(FakeGame(plan, plan.tickets.toMutableMap(), Banner.NORMAL_PLUS, fullAt = setOf(0)), PlanRunner(plan))
+        assertEquals(Why.STORAGE_FULL, (phone.run() as Action.Stop).why)
+        assertTrue("${phone.t}", phone.t < 2_000)
+        assertEquals(listOf(Target.TRY_ONCE), phone.asked.map { it.target })
+    }
+
+    /** While watching, the user can put a prize away and try again before the next look. */
+    @Test
+    fun `while watching, a full storage doesn't hide an unchecked prize`() {
+        val plan = plan(Banner.NORMAL_PLUS to "cat", Banner.NORMAL_PLUS to "study")
+        val game = game(plan)
+        val roll = Screen.Roll(Banner.NORMAL_PLUS, emptyMap(), Spot(1098, 755), 20, 1225)
+        fun play(until: Long, screen: (Long) -> Screen): Pair<PlanRunner, Action.Stop> {
+            val runner = PlanRunner(plan, timing = Timing.WATCHING)
+            val ends = (0L..until step 150).map { runner.look(Look(it, if (it < 1_000) roll else screen(it), Spot(800, 240))) }
+            return runner to ends.last() as Action.Stop
+        }
+        // Its roll was there, and then the message.
+        val (rolled, end) = play(8_000) { if (it < 7_000) Screen.Unknown(true) else Screen.StorageFull }
+        assertEquals(Why.STORAGE_FULL, end.why)
+        assertTrue(rolled.unconfirmed)
+        // The screen was only covered for a moment.
+        assertFalse(play(8_000) { if (it < 3_000) Screen.Unknown(true) else Screen.StorageFull }.first.unconfirmed)
+        // A wrong prize was there for a moment.
+        val prize = Screen.Result(game.names(Banner.NORMAL_PLUS.item("study")!!), Spot(1283, 752), 1183..1383, null, null)
+        val (_, wrong) = play(12_000) { if (it < 7_000) Screen.Unknown(true) else if (it < 7_400) prize else Screen.StorageFull }
+        assertEquals("Draw 1 (1A) should be Cat, but the game gave Study.", wrong.message)
+        // The right one was there for one look, which isn't enough.
+        val right = Screen.Result(game.names(Banner.NORMAL_PLUS.item("cat")!!), Spot(1283, 752), 1183..1383, Spot(383, 760), null)
+        val (missed, closed) = play(12_000) { if (it < 7_000) Screen.Unknown(true) else if (it < 7_100) right else Screen.StorageFull }
+        assertEquals("The result of Draw 1 (1A) was closed before I could check it.", closed.message)
+        assertTrue(missed.unconfirmed)
+    }
+
+    @Test
     fun `gives up when the game doesn't react`() {
         val plan = plan(Banner.NORMAL_PLUS to "cat")
         val game = game(plan)
@@ -515,10 +585,14 @@ class PlanRunnerTest {
                 is Screen.NpConfirm -> screen.yes
                 is Screen.TradeConfirm -> screen.yes
                 Screen.Traded, is Screen.Unknown -> Spot(game.layout.middle, 240)
+                Screen.StorageFull -> Spot(game.layout.middle + 307, 594) // "Ok", and then the player tries again
             }
             game.tap(t, spot!!)
         }
     }
+
+    /** In every fourth game, before which draw the storage is full. With luck of its own, so the games stay the same. */
+    private fun fullBefore(run: Int, plan: Plan): Int? = Random(-1 - run).let { luck -> luck.nextInt(plan.draws.size).takeIf { luck.nextInt(4) == 0 } }
 
     /**
      * On a busy phone the looks can be too far apart to see every screen. The run may end then, but it must never take
@@ -536,7 +610,11 @@ class PlanRunnerTest {
             val plan = plan(*Array(random.nextInt(2, 8)) { banners.random(random).let { b -> b to b.pool.random(random).id } })
             val wrongAt = if (random.nextBoolean()) random.nextInt(plan.draws.size) else -1
             val wrong = plan.draws.getOrNull(wrongAt)?.let { d -> d.banner.pool.filter { it != d.item }.random(random) }
-            val game = FakeGame(plan, plan.tickets.toMutableMap(), Banner.NORMAL_PLUS, surprises = if (wrong == null) emptyMap() else mapOf(wrongAt to wrong), random = random)
+            val fullAt = fullBefore(run, plan)
+            val game = FakeGame(
+                plan, plan.tickets.toMutableMap(), Banner.NORMAL_PLUS, surprises = if (wrong == null) emptyMap() else mapOf(wrongAt to wrong), fullAt = setOfNotNull(fullAt), random = random,
+            )
+            val isFullFirst = fullAt != null && (wrong == null || fullAt <= wrongAt)
             // Like the recording, or worse, or with a phone and a player that don't exist.
             val speed = random.nextInt(3)
             val fair = speed == 0
@@ -558,8 +636,16 @@ class PlanRunnerTest {
                         (runner.due?.target !in putAway || plan.draws[runner.done - 1].item == game.prizeOnScreen)
                     if (!honest && slip == null) slip = story
                     if (end == Action.Done) assertTrue(story, runner.done == plan.draws.size && !runner.unconfirmed)
-                    if (fair && end is Action.Stop) assertTrue(story, wrong != null && end.why == Why.WRONG_ITEM && runner.done == wrongAt)
-                    if (end is Action.Stop && game.rolls.size > runner.done) assertTrue(story, runner.unconfirmed || "I can't tell" in end.message)
+                    if (fair && end is Action.Stop) assertTrue(
+                        story,
+                        if (isFullFirst) end.why == Why.STORAGE_FULL && runner.done == fullAt && !runner.unconfirmed
+                        else wrong != null && end.why == Why.WRONG_ITEM && runner.done == wrongAt,
+                    )
+                    // When two draws gave the same and only the second was seen, that hasn't come out before a full storage.
+                    val isTwin = speed == 2 && runner.done in 1 until game.rolls.size && plan.draws[runner.done - 1].item == plan.draws[game.rolls.size - 1].item
+                    if (end is Action.Stop && game.rolls.size > runner.done) assertTrue(
+                        story, runner.unconfirmed || "I can't tell" in end.message || end.why == Why.STORAGE_FULL && isTwin,
+                    )
                     assertTrue(story, t < 300_000)
                 }
                 player.play(t)
@@ -595,7 +681,8 @@ class PlanRunnerTest {
             val first = listOf(Banner.NORMAL_PLUS, Banner.CATSEYE).random(random)
             val game = FakeGame(
                 plan, tickets, first, Layout.ALL.random(random), if (wrong == null) emptyMap() else mapOf(wrongAt to wrong),
-                slowness = random.nextDouble(0.7, 2.5), keepsLateTaps = random.nextBoolean(), okFreeze = if (random.nextInt(4) == 0) random.nextLong(6_000) else 0, random = random,
+                slowness = random.nextDouble(0.7, 2.5), keepsLateTaps = random.nextBoolean(), okFreeze = if (random.nextInt(4) == 0) random.nextLong(6_000) else 0,
+                fullAt = setOfNotNull(fullBefore(run, plan)), random = random,
             )
             val slowReading = random.nextInt(50, 900)
             val runner = PlanRunner(plan)
@@ -616,10 +703,13 @@ class PlanRunnerTest {
                 if ((end as Action.Stop).why == Why.WRONG_ITEM) assertEquals(story, wrong, game.prizeOnScreen)
             }
             if (end == Action.Done) assertEquals(story, expectedPutAway(plan.draws), game.putAway)
+            assertEquals(story, end is Action.Stop && end.why == Why.STORAGE_FULL, game.fullOnScreen)
+            if (game.fullOnScreen) assertTrue(story, game.rolls.size == runner.done && !runner.unconfirmed && !runner.inDoubt)
+            assertFalse(story, "Ok, it's full" in game.pressed)
             ends.merge(if (wrong != null) "wrong item: ${(end as Action.Stop).why}" else if (end is Action.Stop) "stopped: ${end.why}" else "done", 1, Int::plus)
         }
         println("RUNS " + ends.toSortedMap())
-        assertTrue(ends.toString(), ends.getValue("done") > runs.count() / 2)
+        assertTrue(ends.toString(), ends.getValue("done") > runs.count() * 2 / 5)
     }
 
     /** The same bad luck, and a user who stops the app at random moments and starts it again. */
@@ -632,7 +722,8 @@ class PlanRunnerTest {
             val plan = plan(*Array(random.nextInt(2, 8)) { banners.random(random).let { b -> b to b.pool.random(random).id } })
             val game = FakeGame(
                 plan, plan.tickets.toMutableMap(), Banner.NORMAL_PLUS, Layout.ALL.random(random), slowness = random.nextDouble(0.7, 2.5),
-                keepsLateTaps = random.nextBoolean(), okFreeze = if (random.nextInt(4) == 0) random.nextLong(6_000) else 0, random = random,
+                keepsLateTaps = random.nextBoolean(), okFreeze = if (random.nextInt(4) == 0) random.nextLong(6_000) else 0,
+                fullAt = setOfNotNull(fullBefore(run, plan)), random = random,
             )
             var done = 0
             var tickets = emptyMap<Ticket, Int>()
@@ -657,7 +748,7 @@ class PlanRunnerTest {
                 // The app asks what became of a draw it isn't sure about, and sometimes doesn't get an answer.
                 if (done < game.rolls.size && random.nextInt(3) > 0) tickets = tickets + (plan.draws[done++].banner.ticket.let { it to tickets.getValue(it) - 1 })
                 // It can put away a prize that it knows about.
-                if (done == game.rolls.size && random.nextBoolean()) game.waitForPrize() else game.backToBanners()
+                if (game.fullOnScreen) game.makeRoom() else if (done == game.rolls.size && random.nextBoolean()) game.waitForPrize() else game.backToBanners()
             }
             ends.merge("${end.let { if (it is Action.Stop) it.why else it }} after $starts", 1, Int::plus)
         }

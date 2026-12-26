@@ -23,6 +23,7 @@ internal enum class Mark(val file: String, val top: Int) {
     YES("yes", 718),
     YES_TRADE("yes_trade", 578),
     TRADED("traded", 403),
+    STORAGE_FULL("storage_full", 416),
 }
 
 /** A mark's picture, and the same at half and at a quarter of the size, where there's much less to compare. */

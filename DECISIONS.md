@@ -76,6 +76,11 @@ shift things horizontally, so x must always come from detection.
   on any screenshot is 999, which may be where the game stops counting: how 1,000 or more would look
   isn't known.
 - Trading base upgrades gives Rare Tickets, one for every five. It never changes the counts above.
+- With the Cat Storage full, "Try once!" brings up "Unable to draw a Cat Capsule as there is no more space in the Cat
+  Storage." The screen goes dark at once, the text follows 0.1 s later, and no ticket is used. The app looks for the
+  words "no more space": they score 0.989 or more on all devices, and 0.42 at most on any other screenshot. The
+  message's "Ok" is 307 units right of the middle, at y 594. In the game, in MuMu Player and on a Redmi Note 8T, the
+  app saw it 0.6 s after its tap and stopped 0.3 s later.
 - Names: right 0.984 or more, closest wrong one at least 0.073 behind (Catamin [B]/[C]). Compare against
   the banner's whole pool, require 0.95 and a clear gap to the runner-up.
 - Names are cut by a rule, not by eye, and some lose their first letters: the picture for Axe Cat says
@@ -105,7 +110,7 @@ only known from internet images.
 4. Tap "Try once!" once.
 5. Poll. After 5 s without a result, tap an empty spot away from every button; repeat slowly.
    Still on the banner screen with the same count: the tap was lost, retry. Count changed but no result
-   seen: stop.
+   seen: stop. The storage is full: stop, and nothing was drawn.
 6. Read the name in 2 looks. Different from the plan: stop.
 7. Save progress, then finish by item kind:
    - cat or Li'l cat: Exchange for NP/XP > Exchange for NP > Yes
