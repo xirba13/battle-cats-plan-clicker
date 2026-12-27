@@ -96,6 +96,9 @@ class FakeGame(
     val popupOnScreen get() = state == State.Popup
     val fullOnScreen get() = state == State.Full
 
+    /** A question about the prize on screen is open, or the message after it. */
+    val isExchanging get() = nextState.let { it is State.NpOrXp || it is State.NpConfirm || it == State.TradeConfirm || it is State.Traded && it.next != State.Storage }
+
     val isInStorage: Boolean
         get() = when (val s = nextState) {
             State.Storage, State.UseAll, State.TradeAll, State.ExchangeAll, State.ExchangeAllConfirm -> true
@@ -201,20 +204,35 @@ class FakeGame(
         if (banner !in tabs()) banner = tabs().first()
     }
 
-    /** Someone closes up to [n] prizes by hand. */
+    /** Someone closes up to [n] prizes by hand. If the exchange of the first one has begun, it's finished. */
     fun closePrizes(n: Int) {
         lateTaps.clear()
         if (nextState is State.Rolling) state = nextPrize()
         state = nextState
         repeat(n) {
-            keep((state as? State.Prize ?: return).item)
-            state = nextPrize()
+            state = when (val s = state) {
+                is State.Prize -> nextPrize().also { keep(s.item) }
+                is State.NpOrXp, is State.NpConfirm, State.TradeConfirm -> nextPrize()
+                is State.Traded -> s.next
+                else -> return
+            }
             state = nextState
         }
     }
 
+    /** Someone begins to exchange the prize on screen, but doesn't finish that. */
+    fun beginExchange() {
+        state = nextState
+        (state as? State.Prize)?.let { state = if (it.item.kind == ItemKind.CAT) State.NpOrXp(it.item) else if (it.item.kind == ItemKind.UPGRADE) State.TradeConfirm else it }
+    }
+
     /** What comes when a prize is put away. */
     private fun nextPrize(): State = coming.removeFirstOrNull()?.let { State.White(State.Prize(it), (whiteLock.random(random) * slowness).toLong()) } ?: State.Banners
+
+    /** The prize is put away. In a pull of ten, what was on screen stays for a moment, and then the next one is there at once. */
+    private fun goOn(t: Long, next: State) {
+        if (next is State.White) state = State.Changing(screen(), t + 130, next) else change(t, 800, next)
+    }
 
     private fun keep(item: Item) {
         if (item.kind != ItemKind.ITEM) storage += item
@@ -266,40 +284,38 @@ class FakeGame(
                     val old = screen()
                     val next = if (isSent) State.Sent(old) else nextPrize()
                     if (okFreeze > 0) state = State.Changing(old, t + okFreeze, next)
-                    // The button moves for a moment before the prize goes.
-                    else if (next is State.White) state = State.Changing(old, t + 130, next)
                     else if (isSent) change(t, 200, next, Screen.Unknown(false))
-                    else change(t, 800, next)
+                    else goOn(t, next)
                 })
                 val first = middle - 645..middle - 512
                 val second = middle - 484..middle - 350
                 if (s.item.kind == ItemKind.CAT) {
                     add(Button("Use now", first, 690..832) {})
-                    add(Button("Exchange for NP/XP", second, 690..832) { t -> change(t, 100, State.NpOrXp(s.item)) })
+                    add(Button("Exchange for NP/XP", second, 690..832) { t -> change(t, 100, State.NpOrXp(s.item), Screen.Unknown(false)) })
                 }
                 if (s.item.kind == ItemKind.UPGRADE) {
-                    add(Button("Trade for Ticket", first, 690..832) { t -> change(t, 200, State.TradeConfirm) })
+                    add(Button("Trade for Ticket", first, 690..832) { t -> change(t, 200, State.TradeConfirm, Screen.Unknown(false)) })
                     add(Button("Change to XP", second, 690..832) {})
                 }
             }
             is State.NpOrXp -> listOf(
-                Button("Exchange for NP", middle - 426..middle - 10, 698..790) { t -> change(t, 200, State.NpConfirm(s.item)) },
+                Button("Exchange for NP", middle - 426..middle - 10, 698..790) { t -> change(t, 200, State.NpConfirm(s.item), Screen.Unknown(false)) },
                 Button("Exchange for XP", middle + 14..middle + 430, 698..790) {},
                 Button("X", middle + 550..middle + 674, 370..500) { t -> change(t, 100, State.Prize(s.item)) },
             )
             is State.NpConfirm -> listOf(
-                Button("Yes, for NP", middle - 426..middle - 10, 698..790) { t -> putAway += "${s.item.id} np"; change(t, 800, nextPrize()) },
-                Button("No", middle + 14..middle + 430, 698..790) { t -> change(t, 100, State.NpOrXp(s.item)) },
+                Button("Yes, for NP", middle - 426..middle - 10, 698..790) { t -> putAway += "${s.item.id} np"; goOn(t, nextPrize()) },
+                Button("No", middle + 14..middle + 430, 698..790) { t -> change(t, 100, State.NpOrXp(s.item), Screen.Unknown(false)) },
                 Button("X", middle + 550..middle + 674, 370..500) { t -> change(t, 100, State.Prize(s.item)) },
             )
             State.TradeConfirm -> listOf(
                 Button("Yes, trade", middle - 304..middle - 72, 558..655) { t ->
                     putAway += "trade"
-                    change(t, 200, State.Traded(t + (1200 * slowness).toLong(), nextPrize()))
+                    change(t, 200, State.Traded(t + (1200 * slowness).toLong(), nextPrize()), Screen.Unknown(false))
                 },
                 Button("No", middle + 72..middle + 304, 558..655) {},
             )
-            is State.Traded -> listOf(Button("anywhere", anywhere, anywhere) { t -> if (t >= s.readyAt) change(t, if (s.next == State.Storage) 100 else 800, s.next) })
+            is State.Traded -> listOf(Button("anywhere", anywhere, anywhere) { t -> if (t >= s.readyAt) if (s.next == State.Storage) change(t, 100, s.next) else goOn(t, s.next) })
             State.Full -> listOf(Button("Ok, it's full", middle + 190..middle + 424, 545..644) { t -> change(t, 100, State.Banners) })
             is State.Sent -> listOf(
                 Button("Ok, sent", middle + 190..middle + 424, 545..644) { t ->
@@ -414,8 +430,8 @@ class FakeGame(
         fun isForbidden(button: String, mode: Mode = Mode.ONE_BY_ONE) = button in setOf(
             "Use now", "Exchange for XP", "Change to XP", "No", "X", "Draw for Free!", "back", "left arrow", "right arrow", "info", "Cat Food",
             "Yes, use all", "Exchange all for XP", "No, trade none", "No, keep all", "something in the storage",
-        ) || mode == Mode.ONE_BY_ONE && button in setOf("Storage", "arrow back") ||
-            Regex("Try \\d+ times!").matches(button) && (mode == Mode.ONE_BY_ONE || button != "Try 10 times!")
+        ) || mode.exchanges && button in setOf("Storage", "arrow back") ||
+            Regex("Try \\d+ times!").matches(button) && (!mode.makesTens || button != "Try 10 times!")
     }
 }
 

@@ -14,7 +14,6 @@ import io.github.xirba13.planclicker.core.Follower
 import io.github.xirba13.planclicker.core.Front
 import io.github.xirba13.planclicker.core.Item
 import io.github.xirba13.planclicker.core.Look
-import io.github.xirba13.planclicker.core.Mode
 import io.github.xirba13.planclicker.core.Plan
 import io.github.xirba13.planclicker.core.PlanRunner
 import io.github.xirba13.planclicker.core.Screen
@@ -69,7 +68,7 @@ class Watcher(
     private val handler = Handler(thread.looper)
     private val runner: Follower = when {
         taps -> PlanRunner(plan, store.done, Timing(), store.tickets, store.mode, store.unchecked)
-        store.mode == Mode.TEN_BY_TEN -> TenWatcher(plan, store.done, store.tickets, store.unchecked)
+        store.mode.makesTens -> TenWatcher(plan, store.done, store.tickets, store.unchecked, store.mode)
         else -> PlanRunner(plan, store.done, Timing.WATCHING, store.tickets)
     }
     private val front = Front(GAMES)
@@ -96,6 +95,7 @@ class Watcher(
     private var farthest = 0L
 
     fun start() = onThread {
+        Log.i(TAG, "start: ${store.mode}, ${if (taps) "tapping" else "watching"}, ${store.done} of ${plan.draws.size} done, ${store.unchecked} unchecked")
         stopPicture.delete()
         capture = ScreenCapture(context, projection)
         reader = ScreenReader(store.references())

@@ -3,13 +3,15 @@ package io.github.xirba13.planclicker.core
 import io.github.xirba13.planclicker.core.Plan.Companion.TEN
 
 /**
- * Follows a player who makes the draws of a plan like [Mode.TEN_BY_TEN] would, and says what to tap next.
+ * Follows a player who makes the draws of a plan like a [mode] with ten at once would, and says what to tap next.
  *
  * The player can close a prize before anybody could read it, and nothing tells how many draws were made at once. But every
  * banner screen shows how many tickets are left, and so, how many draws there were since the last one. Until then all
  * [Guess]es are kept that go with what was seen. About the prizes that weren't, the player is asked.
  */
-class TenWatcher(private val plan: Plan, done: Int = 0, tickets: Map<Ticket, Int> = emptyMap(), unchecked: Int = 0) : Follower {
+class TenWatcher(
+    private val plan: Plan, done: Int = 0, tickets: Map<Ticket, Int> = emptyMap(), unchecked: Int = 0, private val mode: Mode = Mode.TEN_BY_TEN,
+) : Follower {
     override var done: Int = done
         private set
 
@@ -51,12 +53,20 @@ class TenWatcher(private val plan: Plan, done: Int = 0, tickets: Map<Ticket, Int
 
         /** It's the one that the plan says, as far as anybody can tell. */
         var isExpected = false
+
+        /** What the game asked about it. That tells something, even if nobody could read the name. */
+        var kind: ItemKind? = null
+        val kindSeen get() = kind ?: screen?.name?.let { Banner.item(it)?.kind }
     }
 
     private var prize: Prize? = null
 
-    /** There was nothing but the game's title since, so the prize was put away. */
-    private var isGone = false
+    /** Since then there was nothing but the game's title, so the prize was put away. */
+    private var goneSince: Long? = null
+
+    /** The last thing about it was a question, so the player can have said yes to it. When it [isTraded], that's certain. */
+    private var wasAsked = false
+    private var isTraded = false
 
     /** This one surely is wrong. That's the end, even if the player closes it. */
     private var wrong: Wrong? = null
@@ -187,17 +197,20 @@ class TenWatcher(private val plan: Plan, done: Int = 0, tickets: Map<Ticket, Int
                 sentAt = now
                 point(Target.CLOSE_SENT, screen.ok)
             }
-            // The player can do that too, instead of "Ok". Until then the prize is still there.
-            is Screen.NpOrXp, is Screen.NpConfirm, is Screen.TradeConfirm -> {
-                if (prize != null) prizeAt = now
-                hole = 0
-                Action.Wait
+            // The player can do that in any mode. Until then the prize is still there.
+            is Screen.NpOrXp -> confirming(Target.EXCHANGE_NP, screen.np, ItemKind.CAT)
+            is Screen.NpConfirm -> confirming(Target.CONFIRM_NP, screen.yes, ItemKind.CAT)
+            is Screen.TradeConfirm -> confirming(Target.CONFIRM_TRADE, screen.yes, ItemKind.UPGRADE)
+            Screen.Traded -> {
+                // It also comes up in the storage. Where that gets emptied, it only counts after an upgrade.
+                if (!isInStorage && (mode.exchanges || prize?.kindSeen == ItemKind.UPGRADE)) ask(ItemKind.UPGRADE, isTraded = true)
+                point(Target.CLOSE_TRADED, blank)
             }
-            Screen.Traded -> point(Target.CLOSE_TRADED, blank)
             is Screen.StorageFull -> {
                 // It comes up instead of a roll.
                 putAway()
                 forgetRoll()
+                if (mode.exchanges) return if (steady) stop(Why.STORAGE_FULL, mode.storageFull()) else Action.Wait
                 if (steady && cleanup == null) cleanup = Cleanup().also { wasInStorage = false }
                 cleanUp(screen, blank)
             }
@@ -210,6 +223,33 @@ class TenWatcher(private val plan: Plan, done: Int = 0, tickets: Map<Ticket, Int
             }
         }
     }
+
+    /** The game asks whether to exchange the prize, and the [target] is the answer to it. A wrong one should stay as it is. */
+    private fun confirming(target: Target, spot: Spot, kind: ItemKind): Action {
+        ask(kind)
+        return if (mode.exchanges && prize?.isExpected != false) point(target, spot) else Action.Wait
+    }
+
+    /** A question about a prize of this [kind] is on screen, or the message after it. So that prize was there, even if I haven't seen it. */
+    private fun ask(kind: ItemKind, isTraded: Boolean = false) {
+        if (isLeftover) return
+        val isFirst = bannerAt == null && prizeAt == null
+        val isOther = prize?.kindSeen.let { it != null && it != kind }
+        if (prize == null || isOther || goneSince.let { it != null && now - it >= UNREAD } || this.isTraded && !isTraded) nextPrize()
+        // I didn't look for so long that the question can also be about a later one.
+        else if (hole >= LONG_GAP) guesses = simplest(guesses + unread(guesses.filter { it.wrong == null }, skips(), kind))
+        prize?.kind = kind
+        // At the beginning it's nearly always the last one that was checked before this run.
+        if (isFirst && plan.draws.getOrNull(done - 1)?.item?.kind == kind) prize?.isExpected = true
+        wasAsked = true
+        this.isTraded = isTraded
+        prizeAt = now
+        hole = 0
+        goneSince = null
+    }
+
+    /** Nothing has been drawn in this run that matters. So a prize can only be left from the last one. */
+    private val isLeftover get() = bannerAt == null && pullEnd == done
 
     private fun forgetRoll() {
         if (isRolling) {
@@ -228,7 +268,7 @@ class TenWatcher(private val plan: Plan, done: Int = 0, tickets: Map<Ticket, Int
     /** With nothing but the title, a roll goes on. Or it's the moment between two prizes, or the storage's doors. */
     private fun unknown(blank: Spot): Action {
         val since = titleOnlySince ?: return Action.Wait
-        if (prize != null) isGone = true
+        if (prize != null) goneSince = goneSince ?: now
         if (isAfterBanner && now - since >= (if (cleanup == null) STEADY else DOORS) || isLikeRoll(since)) begin()
         // A tap ends the animation, and also the white screen that the next prize of a pull comes up behind.
         val skipAfter = if (!isRolling && isMore) WHITE else SKIP_AFTER
@@ -275,30 +315,24 @@ class TenWatcher(private val plan: Plan, done: Int = 0, tickets: Map<Ticket, Int
     private fun prize(screen: Screen.Result): Action {
         val gap = gapX?.takeIf { it in screen.okX }
         val ok = if (gap == null) screen.ok else screen.ok.copy(x = gap)
-        val last = plan.draws.getOrNull(done - 1)
-        if (bannerAt == null && pullEnd == done) {
-            // Nothing has been drawn yet that matters. It can only be left from the last run.
-            return if (last != null && judge(screen, last) == Verdict.Expected) point(Target.OK, ok) else Action.Wait
+        if (isLeftover) {
+            val last = plan.draws.getOrNull(done - 1)?.takeIf { judge(screen, it) == Verdict.Expected } ?: return Action.Wait
+            return pointAway(last.item, screen, ok)
         }
         val name = prize?.screen?.name
         val isOther = name != null && screen.name != null && name != screen.name
         // While a prize goes away it flickers, so for a moment it can be the old one again.
-        if (prize == null || isOther || isGone && now - checkNotNull(prizeAt) >= FLICKER) {
-            putAway()
-            // The first one can also be the last that was checked before this run.
-            val old = if (bannerAt == null && prizeAt == null && last != null) listOf(Guess(done - 2)) else emptyList()
-            if (isAfterBanner || isLikeRoll(prizeAt ?: now)) begin()
-            val skips = skips()
-            isRolling = false
-            prize = Prize(guesses + old, skips, now)
-            fromRoll++
-        } else if (prize?.isExpected == true && hole >= UNSEEN) {
-            // It has the same name, and there was no look for a while. So it can be the next one or still the old one.
+        if (prize == null || isOther || isTraded || goneSince != null && now - checkNotNull(prizeAt) >= FLICKER) {
+            nextPrize()
+        } else if (prize?.isExpected == true && (hole >= UNSEEN || wasAsked)) {
+            // It has the same name. But I didn't look for a while, or it was going to be exchanged. So it can be the next one or still the old one.
             guesses = simplest(guesses + explain(screen, guesses, skips()).filter { it.wrong == null }.map { it.copy(changes = it.changes + 1) })
         }
         prizeAt = now
         hole = 0
-        isGone = false
+        goneSince = null
+        wasAsked = false
+        isTraded = false
         val prize = checkNotNull(prize)
         if (screen.name != null) prize.screen = screen
         if (!prize.isKnown) explain(screen, prize.before, prize.skips).takeIf { it.isNotEmpty() }?.let {
@@ -307,7 +341,27 @@ class TenWatcher(private val plan: Plan, done: Int = 0, tickets: Map<Ticket, Int
             guesses = it
         }
         if (now - prize.since >= QUICK) count()
-        return if (prize.isExpected) point(Target.OK, ok) else unexpected(screen, prize)
+        // All guesses about an expected prize are about the same item.
+        return if (prize.isExpected) pointAway(plan.draws[(guesses.find { it.wrong == null } ?: guesses.first()).at].item, screen, ok) else unexpected(screen, prize)
+    }
+
+    /** Another prize has come up. */
+    private fun nextPrize() {
+        putAway()
+        // The first one can also be the last that was checked before this run.
+        val old = if (bannerAt == null && prizeAt == null && done > 0) listOf(Guess(done - 2)) else emptyList()
+        if (isAfterBanner || isLikeRoll(prizeAt ?: now)) begin()
+        val skips = skips()
+        isRolling = false
+        prize = Prize(guesses + old, skips, now)
+        fromRoll++
+    }
+
+    /** Points at the button that puts this [item] away. */
+    private fun pointAway(item: Item, screen: Screen.Result, ok: Spot): Action = when {
+        !mode.exchanges || item.kind == ItemKind.ITEM -> point(Target.OK, ok)
+        item.kind == ItemKind.CAT -> point(Target.EXCHANGE, screen.exchange)
+        else -> point(Target.TRADE, screen.trade)
     }
 
     /**
@@ -324,6 +378,13 @@ class TenWatcher(private val plan: Plan, done: Int = 0, tickets: Map<Ticket, Int
         val draw = plan.draws.getOrNull(next.at)?.takeIf { next.wrong == null && fitting.none { it.wrong == null && it.cost <= next.cost } }
         val other = draw?.let { judge(screen, it) } as? Verdict.Other ?: return simplest(fitting)
         return simplest(fitting + next.copy(wrong = Wrong(next.at, plan.wrong(draw, other.item, isOneOfTen = size > 1))))
+    }
+
+    /** The same if nobody could read the name, but perhaps the [kind] is known. */
+    private fun unread(before: List<Guess>, skips: Int, kind: ItemKind?): List<Guess> {
+        val skipped = before.filter { it.wrong == null }.flatMap { guess -> (1..skips).map(guess::next) }.filter { it.at < limit }
+        return (before.map { it.next() } + skipped).filter { it.at < plan.draws.size && (kind == null || plan.draws[it.at].item.kind == kind) }
+            .map { it.copy(unseen = it.unseen + it.at) }
     }
 
     /** If a prize can have come and gone, better ask about it than believe that two were equal. */
@@ -369,13 +430,13 @@ class TenWatcher(private val plan: Plan, done: Int = 0, tickets: Map<Ticket, Int
     private fun putAway() {
         val open = prize ?: return
         prize = null
-        isGone = false
+        goneSince = null
         val isNews = !isQuick && checkNotNull(prizeAt) - open.since < SHORT
         if (isNews) isQuick = true
         if (!open.isKnown) {
-            // Nobody could read it.
-            val next = open.before.map { it.next() }.filter { it.at < plan.draws.size }
-            if (next.isEmpty()) missed = true else guesses = simplest(next.map { it.copy(unseen = it.unseen + it.at) })
+            // Nobody could read it, nor any that came and went before it.
+            val next = unread(open.before, open.skips, open.kind).ifEmpty { unread(open.before, open.skips, kind = null) }
+            if (next.isEmpty()) missed = true else guesses = simplest(next)
         } else {
             // Others can have been gone even more quickly.
             if (isNews) open.screen?.let { guesses = explain(it, open.before, TEN) }
@@ -586,6 +647,8 @@ class TenWatcher(private val plan: Plan, done: Int = 0, tickets: Map<Ticket, Int
         const val ROLL = 4_000L
         /** A prize that goes away is gone for one frame, and then back for one or two. */
         const val FLICKER = 100L
+        /** Nobody can see what the next prize is and begin to exchange it within this time. */
+        const val UNREAD = 400L
         /** With very quick taps there is hardly a moment without a prize, and none is there for less than 0.13 s. */
         const val GAP = 50L
         const val SHORTEST = 130L

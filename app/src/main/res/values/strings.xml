@@ -34,9 +34,11 @@
     <string name="one_by_one">1 by 1</string>
     <string name="one_by_one_text">Makes one draw at a time. It exchanges every cat for NP and trades every base upgrade for tickets as it goes, and does nothing with your Cat Storage.</string>
     <string name="ten_by_ten">10 by 10</string>
-    <string name="ten_by_ten_text">Makes 10 draws at once wherever it can, so it\'s faster. Everything goes to your Cat Storage. When that\'s full, it empties it: ALL base upgrades in it are traded for tickets, and ALL units in it are exchanged for NP. Not recommended if you have anything important there: use 1 by 1 instead.\n\nIf the game gives something that isn\'t in the plan, the tickets of the 10 draws are gone.\n\n\"Only watch\" shows you the same steps, and nothing happens to your storage unless you do it.</string>
-    <string name="ten_by_ten_question">10 by 10 empties your Cat Storage whenever it\'s full. All base upgrades in it are traded for tickets, and all units in it are exchanged for NP. That includes everything you have there now, and it can\'t be undone.\n\nIf there\'s anything you want to keep, take it out first or use 1 by 1.</string>
+    <string name="ten_by_ten_text">Makes 10 draws at once wherever it can, so it\'s faster. Everything goes to your Cat Storage. When that\'s full, it empties it: ALL base upgrades in it are traded for tickets, and ALL units in it are exchanged for NP. Not recommended if you have anything important there: use one of the other modes instead.\n\nIf the game gives something that isn\'t in the plan, the tickets of the 10 draws are gone.\n\n\"Only watch\" shows you the same steps, and nothing happens to your storage unless you do it.</string>
+    <string name="ten_by_ten_question">10 by 10 empties your Cat Storage whenever it\'s full. All base upgrades in it are traded for tickets, and all units in it are exchanged for NP. That includes everything you have there now, and it can\'t be undone.\n\nIf there\'s anything you want to keep, take it out first or use another mode.</string>
     <string name="ten_by_ten_use">Use 10 by 10</string>
+    <string name="ten_exchanged">10 by 10, exchanging as it goes</string>
+    <string name="ten_exchanged_text">Makes 10 draws at once wherever it can. It exchanges every cat for NP and trades every base upgrade for tickets as it goes, and does nothing with your Cat Storage. It\'s faster than 1 by 1, but slower than 10 by 10.\n\nIf the game gives something that isn\'t in the plan, the tickets of the 10 draws are gone.</string>
     <string name="tens">What\'s left of this plan: %1$d × 10 draws at once, and %2$d one by one.</string>
     <string name="no_tens">What\'s left of this plan never has 10 draws in a row on the same banner, so all of them are made one by one.</string>
 
@@ -44,6 +46,7 @@
     <string name="before_text">• Set the game\'s language to English.\n• Use the default system font.\n• Turn off blue light filters and anything else that changes the screen\'s colors.\n• Max out your base upgrades, so that they can be traded for tickets.\n• %s\n• Open Cat Capsules in the game.\n• Don\'t draw anything that isn\'t in the plan: it would change every later result.\n• While it taps, keep your hands off the game. You can always press Stop.</string>
     <string name="before_one_by_one">Leave at least one empty space in the Cat Storage.</string>
     <string name="before_ten_by_ten">Take everything that you want to keep out of the Cat Storage.</string>
+    <string name="before_ten_exchanged">Leave at least 10 empty spaces in the Cat Storage.</string>
     <string name="start_tapping">Start tapping</string>
     <string name="start_watching">Only watch</string>
     <string name="overlay_needed">To show the next step and the Stop button over the game, this app needs the permission \"Display over other apps\". If the next screen shows a list, choose this app there. Then turn the permission on and come back.</string>
@@ -74,9 +77,10 @@
 
     <string name="question">The plan says %s. I have no picture of that name yet. Is this it?</string>
     <plurals name="missed">
-        <item quantity="one">The prize of draw %1$s was closed before I could check it. Did the game give %2$s?\n\nIf you aren\'t sure, look in the Cat Storage before you answer.</item>
-        <item quantity="other">The prizes of draws %1$s were closed before I could check them. Did the game give all of these?\n%2$s\n\nIf you aren\'t sure, look in the Cat Storage before you answer.</item>
+        <item quantity="one">The prize of draw %1$s was closed before I could check it. Did the game give %2$s?</item>
+        <item quantity="other">The prizes of draws %1$s were closed before I could check them. Did the game give all of these?\n%2$s</item>
     </plurals>
+    <string name="missed_hint">If you aren\'t sure, look in the Cat Storage before you answer.</string>
     <string name="yes">Yes</string>
     <string name="no">No</string>
     <string name="finished">All the draws of the plan are done.</string>

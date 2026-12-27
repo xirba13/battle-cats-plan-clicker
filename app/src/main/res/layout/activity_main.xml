@@ -167,12 +167,26 @@
                         android:text="@string/ten_by_ten_text"
                         android:textAppearance="?attr/textAppearanceBodyMedium" />
 
+                    <com.google.android.material.radiobutton.MaterialRadioButton
+                        android:id="@+id/ten_exchanged"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:saveEnabled="false"
+                        android:text="@string/ten_exchanged"
+                        android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="32dp"
+                        android:text="@string/ten_exchanged_text"
+                        android:textAppearance="?attr/textAppearanceBodyMedium" />
+
                     <TextView
                         android:id="@+id/tens"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="32dp"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="16dp"
                         android:textAppearance="?attr/textAppearanceBodyMedium" />
                 </RadioGroup>
 

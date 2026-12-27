@@ -1,19 +1,24 @@
 package io.github.xirba13.planclicker.core
 
-/** How the app makes the draws. */
-enum class Mode {
-    /** Each one alone. Its prize is exchanged right away, and the storage is never touched. */
-    ONE_BY_ONE,
+/**
+ * How the app makes the draws. [makesTens]: ten at once, wherever the plan has ten in a row. [exchanges]: every prize is
+ * exchanged right away, and the storage is never touched. The app saves a mode by its place here, so new ones go last.
+ */
+enum class Mode(val makesTens: Boolean, val exchanges: Boolean) {
+    ONE_BY_ONE(makesTens = false, exchanges = true),
 
-    /** Ten at once, wherever the plan has ten in a row. All prizes go to the storage, which is emptied when it's full. */
-    TEN_BY_TEN,
+    /** All prizes go to the storage, which is emptied when it's full. */
+    TEN_BY_TEN(makesTens = true, exchanges = false),
+    TEN_EXCHANGED(makesTens = true, exchanges = true);
+
+    fun allows(target: Target) = (makesTens || !target.isForTen) && (!exchanges || !target.isForStorage)
 }
 
 /**
  * Everything the app can tap. "Draw for Free!", "Use now", the XP exchanges and Cat Food are left out on purpose, so no
- * mistake elsewhere can ask for them. What [isForTen] is refused in [Mode.ONE_BY_ONE].
+ * mistake elsewhere can ask for them. The rest is refused where [Mode.allows] says no.
  */
-enum class Target(val label: String, val isForTen: Boolean = false) {
+enum class Target(val label: String, val isForTen: Boolean = false, val isForStorage: Boolean = false) {
     TAB("the banner's tab"),
     TRY_ONCE("\"Try once!\""),
     SKIP("anywhere to skip the animation"),
@@ -26,16 +31,16 @@ enum class Target(val label: String, val isForTen: Boolean = false) {
     OK("\"Ok\""),
     TRY_TEN("\"Try 10 times!\"", isForTen = true),
     CLOSE_SENT("\"Ok\""),
-    CLOSE_FULL("\"Ok\"", isForTen = true),
-    OPEN_STORAGE("\"Storage\"", isForTen = true),
-    USE_ALL("\"Use all\"", isForTen = true),
-    TRADE_ALL("\"Trade for Ticket\"", isForTen = true),
-    USE_NONE("\"No\"", isForTen = true),
-    CONFIRM_TRADE_ALL("\"Yes\"", isForTen = true),
-    EXCHANGE_ALL("\"Exchange all for NP/XP\"", isForTen = true),
-    EXCHANGE_ALL_NP("\"Exchange for NP\"", isForTen = true),
-    CONFIRM_ALL_NP("\"Yes\"", isForTen = true),
-    LEAVE_STORAGE("the arrow back", isForTen = true),
+    CLOSE_FULL("\"Ok\"", isForStorage = true),
+    OPEN_STORAGE("\"Storage\"", isForStorage = true),
+    USE_ALL("\"Use all\"", isForStorage = true),
+    TRADE_ALL("\"Trade for Ticket\"", isForStorage = true),
+    USE_NONE("\"No\"", isForStorage = true),
+    CONFIRM_TRADE_ALL("\"Yes\"", isForStorage = true),
+    EXCHANGE_ALL("\"Exchange all for NP/XP\"", isForStorage = true),
+    EXCHANGE_ALL_NP("\"Exchange for NP\"", isForStorage = true),
+    CONFIRM_ALL_NP("\"Yes\"", isForStorage = true),
+    LEAVE_STORAGE("the arrow back", isForStorage = true),
 }
 
 enum class Why {

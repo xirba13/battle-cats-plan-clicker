@@ -89,6 +89,7 @@ class MainActivity : AppCompatActivity() {
                 .setOnDismissListener { show() }
                 .show()
         }
+        views.tenExchanged.setOnClickListener { use(Mode.TEN_EXCHANGED) }
         views.tap.setOnClickListener { start(taps = true) }
         views.watch.setOnClickListener { start(taps = false) }
         views.stop.setOnClickListener { startService(WatchService.stopIntent(this)) }
@@ -174,13 +175,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showMode(plan: Plan, done: Int) {
-        val isTen = store.mode == Mode.TEN_BY_TEN
-        views.mode.check(if (isTen) R.id.ten_by_ten else R.id.one_by_one)
-        for (button in listOf(views.oneByOne, views.tenByTen)) button.isEnabled = !WatchService.running
+        val (choice, advice) = when (store.mode) {
+            Mode.ONE_BY_ONE -> R.id.one_by_one to R.string.before_one_by_one
+            Mode.TEN_BY_TEN -> R.id.ten_by_ten to R.string.before_ten_by_ten
+            Mode.TEN_EXCHANGED -> R.id.ten_exchanged to R.string.before_ten_exchanged
+        }
+        views.mode.check(choice)
+        for (button in listOf(views.oneByOne, views.tenByTen, views.tenExchanged)) button.isEnabled = !WatchService.running
         val tens = plan.tensAfter(done)
-        views.tens.isVisible = isTen && done < plan.draws.size
+        views.tens.isVisible = store.mode.makesTens && done < plan.draws.size
         views.tens.text = if (tens == 0) getString(R.string.no_tens) else getString(R.string.tens, tens, plan.draws.size - done - tens * Plan.TEN)
-        views.beforeText.text = getString(R.string.before_text, getString(if (isTen) R.string.before_ten_by_ten else R.string.before_one_by_one))
+        views.beforeText.text = getString(R.string.before_text, getString(advice))
     }
 
     private fun describe(plan: Plan, done: Int): String {

@@ -48,6 +48,19 @@ internal fun Plan.wrongByUser(places: List<Int>): String {
     else "Draws ${numbers(places)} should give what's in the plan, and you said they didn't."
 }
 
+/** For which kind of prize the game asks this, or has just traded it. Null if it's another screen. */
+internal val Screen.asksAbout: ItemKind?
+    get() = when (this) {
+        is Screen.NpOrXp, is Screen.NpConfirm -> ItemKind.CAT
+        is Screen.TradeConfirm, Screen.Traded -> ItemKind.UPGRADE
+        else -> null
+    }
+
+/** What to say when the storage is full, in the modes that don't touch it. */
+internal fun Mode.storageFull(): String =
+    if (makesTens) "The Cat Storage is too full for the next draws. Leave at least 10 empty spaces in it and start again."
+    else "The Cat Storage is full, so the game can't draw anything. Leave at least one empty space in it and start again."
+
 /** Such as "4 to 10", or "3, 5 and 6". The [places] are counted from 0. */
 fun numbers(places: List<Int>): String = when {
     places.size > 2 && places.last() - places.first() == places.size - 1 -> "${places.first() + 1} to ${places.last() + 1}"

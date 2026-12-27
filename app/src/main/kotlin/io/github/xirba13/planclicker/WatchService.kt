@@ -96,7 +96,8 @@ class WatchService : Service() {
             is Status.Missed -> {
                 val names = status.places.joinToString { plan.draws[it].item.name }
                 val question = resources.getQuantityString(R.plurals.missed, status.places.size, numbers(status.places), names)
-                overlay.ask(question, null, R.string.yes, R.string.no) { watcher?.answer(it) }
+                val hint = getString(R.string.missed_hint).takeIf { !store.mode.exchanges } // what was exchanged isn't there
+                overlay.ask(listOfNotNull(question, hint).joinToString("\n\n"), null, R.string.yes, R.string.no) { watcher?.answer(it) }
             }
             is Status.Ended -> {
                 val open = status.unchecked

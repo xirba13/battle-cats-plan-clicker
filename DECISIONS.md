@@ -5,16 +5,20 @@ and how to build and test it.
 
 ## Decisions
 
-- **Two modes.** 1 by 1 checks every prize before the next draw, exchanges it right away and never touches the
-  Cat Storage. 10 by 10 is about 4 times faster, but a wrong prize costs ten tickets, and it empties the storage. So
-  1 by 1 is what you get without choosing, and choosing 10 by 10 asks first.
-- **10 by 10 puts every prize away with "Ok"** and empties the storage only when the game says that it's full, before a
-  single draw as well. If it's still full then, it stops.
+- **Three modes** (`Mode`). 1 by 1 checks every prize before the next draw, exchanges it right away and never touches the
+  Cat Storage. 10 by 10 is about 5 times faster, but a wrong prize costs ten tickets, and it empties the storage. So
+  1 by 1 is what you get without choosing, and choosing 10 by 10 asks first. The third one is in between: ten draws at
+  once, but each prize is exchanged right away like in 1 by 1, so the storage never fills up and is never touched.
+- **Plain 10 by 10 puts every prize away with "Ok"** and empties the storage only when the game says that it's full,
+  before a single draw as well. If it's still full then, it stops. The other two stop at once.
+- **An exchange that has begun is always finished**, whichever mode the next run is in. After that, each mode does what
+  it always does. So 1 by 1 also exchanges what's left of ten draws at once.
 - **"Only watch" in 10 by 10 goes by the ticket count.** Whoever closes ten prizes in a row can be quicker than the
   looks. So a prize that nobody could read doesn't end the run there. On the next banner screen the count tells how
   many are missing, and the app asks about them. In 1 by 1 it stops, as it always did.
-- **What only 10 by 10 may tap is refused in 1 by 1** (`Target.isForTen`), so no mistake elsewhere can open the
-  storage there. The "Yes" of "Use all" would use up all upgrades. `ScreenReader` doesn't even tell where it is.
+- **What a mode mustn't tap is refused there** (`Mode.allows`), so no mistake elsewhere can open the storage in the two
+  modes that exchange everything. The "Yes" of "Use all" would use up all upgrades. `ScreenReader` doesn't even tell where
+  it is.
 - **Questions about prizes that the user closed come on the banner screen.** From there it's possible to look into
   the storage before answering.
 - **Stop instead of guessing.** On a wrong prize or an unknown screen the app doesn't tap any more and leaves
@@ -38,7 +42,7 @@ and how to build and test it.
 ## How it's built
 
 - `core`: the plan importer (`PlanReader`) and the loop (`PlanRunner`), a pure state machine that is given looks at
-  the screen and answers with taps. `TenWatcher` is another one, for watching somebody play 10 by 10. They share how a
+  the screen and answers with taps. `TenWatcher` is another one, for watching somebody make ten draws at once. They share how a
   prize is judged (`Judge.kt`) and the way through the storage (`Cleanup`), and to the app both are a `Follower`.
   `FakeGame` is a pretend game that loses taps, reacts late and gives wrong prizes, for random tests of all ways to
   use the loops.
@@ -105,12 +109,19 @@ shift things horizontally, so x must always come from detection.
   later the screen is white. While a prize goes away it can flicker: gone for one frame, and back for one. The banner
   screen is back 0.7 s after the last. In the game, on a Redmi Note 8T, every pull of ten took the app 17.0 s. Without
   those taps it would be 45 s.
+- An exchange in a pull of ten ends in the same way: "Yes" is there for 0.13 s after it's pressed, "Traded" for 0.17 s,
+  and after one to three frames of an empty scene the next prize's screen is white. So the same tap ends it. After the
+  tenth prize, the banner screen is back in 0.7 s, too. The game's title is dark behind every question and between two of
+  them, on every frame of three recordings. As soon as it's lit without a prize, the last one is gone. In the game, in MuMu
+  Player, the app needed 3.0 s for a cat and 3.8 s for a base upgrade, and 39.6 s on average for ten draws (six times, 37.7 to
+  42.2 s). The first tap ended every white screen, and only "Traded" needed a second one each time.
 - "Ok" is always 482 units right of the middle, at y 758 (854 readings: 480 to 484, and 757.5 to 758.3). So the reader
   can find the name while "Ok" is pressed, too. A quick player's finger is there as soon as the prize is.
 - After "Ok" on a cat or an upgrade that was drawn alone, "Sent to Cat Storage" comes up, with its own "Ok" at the same
   place as the one of the full storage. After ten draws at once it doesn't. When it's closed, the prize behind it can
   be seen again for 0.13 s.
-- "Try 10 times!" needs 10 empty spaces. With 122 of 128 in use it brought up the message about the full storage.
+- "Try 10 times!" needs 10 empty spaces, also if everything is exchanged afterwards. With 122 of 128 in use it brought up
+  the message about the full storage.
 - Emptying the storage: Storage > (steel doors, 1.5 s) > Use all > Trade for Ticket > Yes > tap anywhere > Exchange all
   for NP/XP > Exchange for NP > Yes > back. The banner is the one from before. The app needs 12 s on an emulator. When
   there is nothing left to exchange, both buttons are grey.
@@ -158,14 +169,17 @@ only known from internet images.
 Never tap: Try 10 times, Draw for Free, Use now, Exchange for XP, Change to XP, Cat Food, Storage, back,
 No, X, the side arrows.
 
-10 by 10 differs in this:
+Both kinds of 10 by 10 differ in this:
 
 - 4: with ten draws in a row on this banner and 10 tickets or more, tap "Try 10 times!" instead. If that button isn't
   there for 1.5 s, "Try once!" will do.
-- 5: the storage is full: empty it, once per draw, and return to 1.
-- 7: always "Ok", and "Ok" again on "Sent to Cat Storage". Then tap the white screen away and return to 6 for the next of
-  the ten prizes.
+- 7: tap the white screen away after each prize, and return to 6 for the next of the ten.
 - 8: after ten draws the count must be exactly ten lower.
+
+And only plain 10 by 10 in this:
+
+- 5: the storage is full: empty it, once per draw, and return to 1.
+- 7: always "Ok", and "Ok" again on "Sent to Cat Storage".
 
 ## Between two runs
 
@@ -181,6 +195,11 @@ After ten draws at once, `PlanStore.unchecked` remembers how many prizes weren't
 next run can go on with them without a question. If the banner screen is there instead, the ticket count tells whether
 the ten draws were made at all, and if so, the user has to tell what they gave. A run that was only watching can't know how
 many draws were made at once. If there were fewer than it thought, the count tells that, too.
+
+A run can also end in the middle of an exchange. The question on screen doesn't say which prize it's about. It's nearly
+always the last one that was checked. But the user can also have closed some and begun to exchange another one, whose name
+nobody has read then. So the next run finishes the exchange and keeps every place in the plan where such a prize can be.
+The prizes that follow leave only the right one, and it asks about those that it didn't see.
 
 ## Traps, and what guards against them
 
@@ -210,6 +229,9 @@ many draws were made at once. If there were fewer than it thought, the count tel
   find a tab for two frames while a finger is on it, and in the first look after an answer the card with the question
   can still cover it. Both made the app ask about draws that nobody had made. So a tab only counts as gone after 1.5 s,
   and after an answer both loops start looking afresh.
+- **A question tells that a prize is there**, even if nobody saw it. Someone who exchanges prizes quickly, or a phone that
+  didn't look for a while, can leave `TenWatcher` with nothing but the question. So it counts that prize as one that it
+  couldn't read, and it knows whether it was a cat or an upgrade. Only "Traded" also comes up in the storage.
 - **The storage's doors look like the beginning of a roll**: there is nothing but the title. So `TenWatcher` forgets a
   roll that ended in the storage, and doesn't expect one on the way out.
 - **Smart AutoClicker's detector** stops taking in new pictures 10 minutes after it starts inside any

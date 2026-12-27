@@ -100,11 +100,14 @@ class PlanRunner(
     /** What's wrong with this pull, unless the user has put some of its prizes away. */
     private var doubt: String? = null
 
-    /** What was on screen at each tap on "Ok" since this run's last roll of ten. */
+    /** The prize that was on screen at each tap to put it away, since this run's last roll of ten. */
     private var shown: MutableList<Screen.Result>? = null
 
-    /** The last prizes go to the storage. That's also so for what an earlier run left behind. */
-    private var keeps = mode == Mode.TEN_BY_TEN || unchecked > 0
+    /** The last draw was made [Mode.ONE_BY_ONE], so its prize isn't followed by another one of the same pull. */
+    private var isAlone = mode == Mode.ONE_BY_ONE && unchecked == 0
+
+    /** Prizes go to the storage. But not one whose exchange has already begun. */
+    private val keeps get() = (step as? Step.Closing)?.isKept ?: !mode.exchanges
 
     override val unconfirmed: Boolean
         get() = missed || toCome > 0 || when (val s = step) {
@@ -148,8 +151,8 @@ class PlanRunner(
         class Asking(val at: Int) : Step
         /** The user has to tell about the prizes before the one of the draw at [until], as they are gone. */
         class AskingAll(val until: Int) : Step
-        /** [byUser]: only the user could tell that it was the expected prize. */
-        class Closing(val drawn: Draw, val byUser: Boolean, var prizeAt: Long) : Step {
+        /** [byUser]: only the user could tell that it was the expected prize. [isKept]: it goes to the storage, with "Ok". */
+        class Closing(val drawn: Draw, val byUser: Boolean, val isKept: Boolean, var prizeAt: Long) : Step {
             /** The first look without a prize since [prizeAt]. After that the next one is there, even if it's the same. */
             var goneAt: Long? = null
             var isNext = false
@@ -294,9 +297,8 @@ class PlanRunner(
         // A roll that I saw has given something by now, and then the user tried once more. No roll is any quicker.
         val isMissed = s is Step.Rolling && s.isSeen && now - (s.leftAt ?: now) >= timing.firstSkip
         enter(Step.Choosing)
-        val advice = "The Cat Storage is full, so the game can't draw anything. Leave at least one empty space in it and start again."
         // The message covers the tickets, and a missed draw can have used another kind than the one seen last.
-        return stop(Why.STORAGE_FULL, listOfNotNull(advice, blindness(blindSincePrize)).joinToString(" "), isMissed)
+        return stop(Why.STORAGE_FULL, listOfNotNull(mode.storageFull(), blindness(blindSincePrize)).joinToString(" "), isMissed)
     }
 
     /** What to say after seeing nothing for so many [ms] that a whole draw could have been made. */
@@ -329,6 +331,14 @@ class PlanRunner(
             val last = if (toCome < TEN) plan.draws.getOrNull(done - 1) else null
             val near = ((done - 1 until pullEnd).takeWhile { last != null && plan.draws[it].item == last.item } + done).distinct()
             return read(Step.Reading(near.map { Place(it) } + ((done until pullEnd) - near).map { Place(it, skippedTo = it) }), look)
+        }
+        screen.asksAbout?.let { kind ->
+            // The exchange of the last one had begun. Or the user began another one's, and then nobody has read its name.
+            val last = if (toCome < TEN) listOf(Place(done - 1)) else emptyList()
+            val places = (last + (done until pullEnd).map { Place(it, skippedTo = it + 1) }).filter { plan.draws.getOrNull(it.at)?.item?.kind == kind }
+            if (places.isNotEmpty()) return putAway(confirmed(places, byUser = false, isKept = false), look)
+            val what = if (kind == ItemKind.CAT) "a cat" else "a base upgrade"
+            return whenSure(Why.UNEXPECTED_SCREEN, "The game asks about $what, but the plan has none in ${if (toCome > 1) "these draws" else title(next)}.")
         }
         if (screen !is Screen.Roll) return Action.Wait
         val left = ticketsLeft[next.banner.ticket]
@@ -378,8 +388,8 @@ class PlanRunner(
         if (toCome > 0) return resuming(look)
         unseenRoll(look, s.drawn)?.let { return it }
         if (s.drawn == null && steady && isLastPrize(screen)) {
-            keeps = keeps && screen is Screen.Result // what was begun one by one is also finished like that
-            return putAway(confirmed(listOf(Place(done - 1)), byUser = false), look)
+            // An exchange that has begun is also finished.
+            return putAway(confirmed(listOf(Place(done - 1)), byUser = false, isKept = keeps && screen is Screen.Result), look)
         }
         if (screen !is Screen.Roll || !steady) {
             // Before the first draw the user may still be on the way to the game.
@@ -392,12 +402,7 @@ class PlanRunner(
     /** An earlier run can have ended before the prize of its last draw was put away. */
     private fun isLastPrize(screen: Screen): Boolean {
         val last = plan.draws.getOrNull(done - 1) ?: return false
-        return when (screen) {
-            is Screen.Result -> judge(screen, last) == Verdict.Expected
-            is Screen.NpOrXp, is Screen.NpConfirm -> last.item.kind == ItemKind.CAT
-            is Screen.TradeConfirm, Screen.Traded -> last.item.kind == ItemKind.UPGRADE
-            else -> false
-        }
+        return if (screen is Screen.Result) judge(screen, last) == Verdict.Expected else screen.asksAbout == last.item.kind
     }
 
     /**
@@ -445,7 +450,7 @@ class PlanRunner(
         val tickets = "${draw.banner.ticket.label} tickets"
         if (screen.tickets == null) return waiting(timing.screen, "I can't read how many $tickets you have.")
         if (screen.tickets == 0) return whenSure(Why.NO_TICKETS, "No $tickets left for ${title(draw)}.")
-        val canBeTen = mode == Mode.TEN_BY_TEN && screen.tickets >= TEN && plan.areTenAt(done)
+        val canBeTen = mode.makesTens && screen.tickets >= TEN && plan.areTenAt(done)
         // The button can be hidden for a moment. If it really isn't there, the draws are made one by one.
         if (canBeTen && screen.tryTen == null && !sure) return Action.Wait
         val ten = screen.tryTen?.takeIf { canBeTen }
@@ -453,7 +458,7 @@ class PlanRunner(
         if (attempts >= timing.tries) return stop(Why.NO_REACTION, "${title(draw)} couldn't be rolled in $attempts attempts.")
         attempts++
         gapX = screen.gapX
-        keeps = mode == Mode.TEN_BY_TEN
+        isAlone = mode == Mode.ONE_BY_ONE
         enter(Step.Rolling(draw.banner.ticket, size = if (ten != null) TEN else 1))
         return press(if (ten != null) Target.TRY_TEN else Target.TRY_ONCE, button)
     }
@@ -568,13 +573,13 @@ class PlanRunner(
     }
 
     /** The prize on screen is the one of a draw at these [places]. It counts once it's clear that none was skipped. */
-    private fun confirmed(places: List<Place>, byUser: Boolean): Step.Closing {
+    private fun confirmed(places: List<Place>, byUser: Boolean, isKept: Boolean = !mode.exchanges): Step.Closing {
         this.places = places
         if (places.all { it.skippedTo == null }) advance(places.first().at + 1)
         attempts = 0
         emptied = false
         blindSincePrize = 0
-        return Step.Closing(plan.draws[places.first().at], byUser, prizeAt = now).also(::enter)
+        return Step.Closing(plan.draws[places.first().at], byUser, isKept, prizeAt = now).also(::enter)
     }
 
     /** All draws before [next] are as planned. */
@@ -585,22 +590,26 @@ class PlanRunner(
         }
     }
 
-    private fun putAway(s: Step.Closing, look: Look): Action = if (keeps) keeping(s, look) else closing(s, look)
+    private fun putAway(s: Step.Closing, look: Look): Action = if (isAlone) closing(s, look) else closingInPull(s, look)
 
-    /** Follows, also right after a tap, whether the prize that "Ok" was tapped for is still there. */
+    /** Follows, also right after a tap, whether the prize is still there that "Ok" or an exchange should put away. */
     private fun notice(s: Step.Closing, screen: Screen) {
         val goneAt = s.goneAt
+        val isExchanged = tapped == Target.CONFIRM_NP || tapped == Target.CONFIRM_TRADE || tapped == Target.CLOSE_TRADED
         if (screen is Screen.Result) {
+            if (isExchanged) s.isNext = true // a prize doesn't come back from there
             if (tapped == Target.OK && now - s.prizeAt >= MIN_CHANGE) s.canBeNext = true
             s.goneAt = null
             s.prizeAt = now
-        } else if (tapped == Target.OK) {
+        } else if (tapped == Target.OK || isExchanged && screen == Screen.Unknown(inGame = true)) {
             if (goneAt == null) s.goneAt = now else if (now - goneAt >= SURE_GAP) s.isNext = true
+        } else {
+            s.goneAt = null // the title is dark behind the questions, so the prize is still there
         }
     }
 
-    /** Puts a prize away with "Ok", and goes on with the next one of the same pull. They can be equal. */
-    private fun keeping(s: Step.Closing, look: Look): Action {
+    /** Puts a prize away, and goes on with the next one of the same pull. They can be equal. */
+    private fun closingInPull(s: Step.Closing, look: Look): Action {
         if (inStepFor >= timing.closing) return stop(Why.TIMEOUT, "${title(s.drawn)}, ${s.drawn.item.name}, couldn't be put away.")
         if (look.screen is Screen.Unknown) return skipWhite(s, look)
         if (!steady) return Action.Wait
@@ -617,7 +626,8 @@ class PlanRunner(
                     places = (places + next.filter { plan.draws[it.at].item == s.drawn.item }).distinct()
                     s.grownAt = tapAt
                 }
-                ok(screen).also { if (it is Action.Tap) shown?.add(screen) }
+                val action = if (s.isKept) ok(screen) else checkNotNull(exchange(s.drawn.item.kind, look))
+                action.also { if (it is Action.Tap) shown?.add(screen) }
             }
             is Screen.Sent -> press(Target.CLOSE_SENT, screen.ok)
             is Screen.Roll -> {
@@ -635,7 +645,7 @@ class PlanRunner(
                 enter(next)
                 arriving(next, look)
             }
-            else -> whenSure(Why.UNEXPECTED_SCREEN, "An unexpected question came up while putting away ${s.drawn.item.name}.", isMissed = true)
+            else -> (if (s.isKept) null else exchange(s.drawn.item.kind, look)) ?: unexpected(s)
         }
     }
 
@@ -680,14 +690,24 @@ class PlanRunner(
             Verdict.NoReference, Verdict.Unreadable -> if (s.byUser) true else if (sure) false else return Action.Wait
         }
         unseenRoll(look, s.drawn, isOther = !same)?.let { return it }
-        val kind = s.drawn.item.kind
-        return when {
-            screen is Screen.Unknown -> Action.Wait
-            screen is Screen.Roll -> {
+        return when (screen) {
+            is Screen.Unknown -> Action.Wait
+            is Screen.Roll -> {
                 val next = Step.Arriving(s.drawn)
                 enter(next)
                 arriving(next, look)
             }
+            else -> exchange(s.drawn.item.kind, look) ?: unexpected(s)
+        }
+    }
+
+    /**
+     * The next tap for a prize of this [kind] that doesn't go to the storage: cats are exchanged for NP and upgrades for
+     * tickets, and "Ok" is only for the rest. Null if a prize of this kind doesn't lead to this screen.
+     */
+    private fun exchange(kind: ItemKind, look: Look): Action? {
+        val screen = look.screen
+        return when {
             kind == ItemKind.CAT && screen is Screen.Result -> press(Target.EXCHANGE, screen.exchange)
             kind == ItemKind.CAT && screen is Screen.NpOrXp -> press(Target.EXCHANGE_NP, screen.np)
             kind == ItemKind.CAT && screen is Screen.NpConfirm -> press(Target.CONFIRM_NP, screen.yes)
@@ -695,10 +715,13 @@ class PlanRunner(
             kind == ItemKind.UPGRADE && screen is Screen.TradeConfirm -> press(Target.CONFIRM_TRADE, screen.yes)
             kind == ItemKind.UPGRADE && screen is Screen.Traded -> press(Target.CLOSE_TRADED, look.blank, tries = 15, lostAfter = timing.lostClose)
             kind == ItemKind.ITEM && screen is Screen.Result -> ok(screen)
-            // The question belongs to another prize, so there was another draw.
-            else -> whenSure(Why.UNEXPECTED_SCREEN, "An unexpected question came up while putting away ${s.drawn.item.name}.", isMissed = true)
+            else -> null
         }
     }
+
+    /** The question on screen belongs to another prize than the last one. So there was another draw. */
+    private fun unexpected(s: Step.Closing): Action =
+        whenSure(Why.UNEXPECTED_SCREEN, "An unexpected question came up while putting away ${s.drawn.item.name}.", isMissed = true)
 
     /**
      * On the next screen a roll button sits right where "Ok" was: "Try 10 times!", or "Try once!" for the last
@@ -723,7 +746,7 @@ class PlanRunner(
     }
 
     private fun tap(target: Target, spot: Spot): Action {
-        check(mode == Mode.TEN_BY_TEN || !target.isForTen) { "$target is for the other mode" }
+        check(mode.allows(target)) { "$target isn't for $mode" }
         taps = if (target == tapped) taps + 1 else 1
         tapped = target
         tapAt = now
@@ -740,7 +763,7 @@ class PlanRunner(
     private fun observe(screen: Screen) {
         val what: Any = when (screen) {
             is Screen.Unknown -> "unknown"
-            is Screen.Roll -> listOf(screen.banner, screen.tickets, screen.tryOnce != null, mode == Mode.TEN_BY_TEN && screen.tryTen != null)
+            is Screen.Roll -> listOf(screen.banner, screen.tickets, screen.tryOnce != null, mode.makesTens && screen.tryTen != null)
             is Screen.Result -> "result" to screen.name
             is Screen.Storage -> listOf("storage", screen.useAll != null, screen.exchangeAll != null)
             is Screen.UseAll -> "use all" to (screen.trade != null)
