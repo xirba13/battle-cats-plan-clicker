@@ -28,7 +28,8 @@ class ScreenReader(private val references: References) {
         nameBox = null
         val blank = Spot(picture.width / 2, picture.height * 240 / Scaled.HEIGHT)
         if (picture.width < picture.height || picture.height < Scaled.HEIGHT / 3) return Reading(Screen.Unknown(false), blank)
-        return Reading(Frame(Scaled(picture), Scaled.HEIGHT.toDouble() / picture.height).screen(), blank)
+        val frame = Frame(Scaled(picture), Scaled.HEIGHT.toDouble() / picture.height)
+        return Reading(frame.screen(), frame.blankInStorage() ?: blank)
     }
 
     /** The name on the last screen read, as a PNG file for [References.learn]. Null if there wasn't any. */
@@ -50,24 +51,60 @@ class ScreenReader(private val references: References) {
             lit(Mark.TRADED) -> Screen.Traded
             lit(Mark.OK) -> result(find(Mark.OK)!!)
             lit(Mark.STORAGE) -> roll() ?: unknown()
-            lit(Mark.STORAGE_FULL) -> Screen.StorageFull
+            lit(Mark.STORAGE_FULL) && lit(Mark.MESSAGE_OK) -> Screen.StorageFull(spot(Mark.MESSAGE_OK))
+            lit(Mark.SENT) && lit(Mark.MESSAGE_OK) -> Screen.Sent(spot(Mark.MESSAGE_OK))
+            find(Mark.TITLE_STORAGE) != null -> storage() ?: unknown()
             else -> unknown()
         }
 
-        private fun unknown() = Screen.Unknown(inGame = lit(Mark.TITLE_CAT) || lit(Mark.TITLE_LUCKY))
+        /** There the middle is full of things that open when touched. But not the bar below, beside the arrow back. */
+        fun blankInStorage(): Spot? {
+            if (lit(Mark.TRADED)) find(Mark.TITLE_STORAGE) // that message comes up in both places
+            return found[Mark.TITLE_STORAGE]?.let { spot(it.x + 222, 862) }
+        }
+
+        /** Behind the questions in the storage, its title is dark. Each has a "Yes", so the text has to be the right one. */
+        private fun storage(): Screen? = when {
+            lit(Mark.TITLE_STORAGE) -> if (!lit(Mark.BACK)) null else Screen.Storage(
+                useAll = if (lit(Mark.USE_ALL)) spot(Mark.USE_ALL) else null,
+                exchangeAll = if (lit(Mark.EXCHANGE_ALL)) spot(Mark.EXCHANGE_ALL) else null,
+                back = spot(Mark.BACK),
+            )
+            lit(Mark.ACTIVATED) && lit(Mark.NO) -> Screen.UseAll(if (lit(Mark.TRADE_ALL)) spot(Mark.TRADE_ALL) else null, spot(Mark.NO))
+            lit(Mark.RECEIVE) && lit(Mark.YES_TRADE_ALL) -> Screen.TradeAll(spot(Mark.YES_TRADE_ALL))
+            lit(Mark.TRADED_ALL) -> Screen.Traded
+            lit(Mark.EVERYTHING) && lit(Mark.EXCHANGE_ALL_NP) -> Screen.ExchangeAll(spot(Mark.EXCHANGE_ALL_NP))
+            lit(Mark.UNITS) && lit(Mark.NP) && lit(Mark.YES_EXCHANGE_ALL) -> Screen.ExchangeAllConfirm(spot(Mark.YES_EXCHANGE_ALL))
+            else -> null
+        }
+
+        private fun unknown(): Screen {
+            val inGame = lit(Mark.TITLE_CAT) || lit(Mark.TITLE_LUCKY)
+            return (if (inGame) pressedResult() else null) ?: Screen.Unknown(inGame)
+        }
+
+        /** "Ok" looks different while it's tapped. But it's always at the same distance from the middle, and so is the name. */
+        private fun pressedResult(): Screen.Result? {
+            val ok = Found(shown.width / 2 + 482, 758, lit = true)
+            val names = nameLine(ok)?.let(::names)?.takeIf { it.first().score > MIN_NAME } ?: return null
+            return Screen.Result(names, spot(ok.x, ok.y), okX(ok), exchange = null, trade = null, isPressed = true)
+        }
 
         private fun result(ok: Found): Screen.Result {
             val line = nameLine(ok).also { name = it }
             if (line != null) nameBox = max(0, ok.x - 728).let { shown.pixels(it until it + 500, ok.y - 50 until ok.y + 40).toPicture() }
-            val names = if (line == null) emptyList() else references.names.map { NameMatch(it.item, similarity(line, it.picture), it.banner) }
             return Screen.Result(
-                names.sortedByDescending { it.score },
+                if (line == null) emptyList() else names(line),
                 spot(ok.x, ok.y),
-                spot(ok.x - OK_REACH, 0).x..spot(ok.x + OK_REACH, 0).x,
+                okX(ok),
                 exchange = if (lit(Mark.EXCHANGE)) spot(Mark.EXCHANGE) else null,
                 trade = if (lit(Mark.TRADE)) spot(Mark.TRADE) else null,
             )
         }
+
+        private fun names(line: Grey) = references.names.map { NameMatch(it.item, similarity(line, it.picture), it.banner) }.sortedByDescending { it.score }
+
+        private fun okX(ok: Found) = spot(ok.x - OK_REACH, 0).x..spot(ok.x + OK_REACH, 0).x
 
         /** The chosen tab has a yellow or a magenta ring. While one banner wipes over another there can be none or two. */
         private fun roll(): Screen.Roll? {
@@ -77,12 +114,17 @@ class ScreenReader(private val references: References) {
             val once = find(Mark.TRY_ONCE)
             // Two ways to tell where the gap between the roll buttons is. If they disagree, neither is used.
             val gap = find(Mark.INFO)?.let { it.x - 327 }?.takeIf { once != null && (abs(once.x + 183 - it) <= 8 || abs(once.x - 196 - it) <= 8) }
+            val tickets = tickets()
+            // With fewer tickets the button says how many, and "3" isn't that different from "10". So both have to fit.
+            val ten = if (tickets != null && tickets >= 10 && lit(Mark.TEN)) find(Mark.TEN) else null
             return Screen.Roll(
                 TABS.getValue(chosen.single()),
                 tabs.associate { TABS.getValue(it) to spot(it) },
                 tryOnce = if (once?.lit == true) spot(once.x, 750) else null,
-                tickets = tickets(),
+                tickets = tickets,
                 gapX = gap?.let { spot(it, 0).x },
+                tryTen = ten?.let { spot(it.x, 750) },
+                storage = spot(Mark.STORAGE),
             )
         }
 
@@ -218,6 +260,7 @@ class ScreenReader(private val references: References) {
         /** There the right place scores 0.63 or more. */
         const val MIN_QUARTER = 0.4
         const val OK_REACH = 100
+        const val MIN_NAME = 0.95
         const val NO_DIGIT = -1
         const val UNCLEAR = -2
     }

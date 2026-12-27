@@ -83,7 +83,7 @@ class Screenshots(
         fun game(banner: Banner = Banner.NORMAL_PLUS, tickets: Int = 20, missing: Set<Banner> = emptySet()) = FakeGame(
             Plan("", 0, "", emptyMap(), emptyList()),
             Ticket.entries.associateWith { if (it == banner.ticket) tickets else 5 }.toMutableMap(),
-            banner, layout, missingTabs = missing,
+            banner, layout, missingTabs = missing, stored = listOf(Banner.item("cat")!!, Banner.item("study")!!),
         )
 
         val words = shown.split(" ")
@@ -103,6 +103,8 @@ class Screenshots(
                     if (screen.tryOnce != null) problems += "a \"Try once!\""
                 } else {
                     on("Try once!", screen.tryOnce, game)
+                    if (words[2].toInt() >= 10) on("Try 10 times!", screen.tryTen, game) else if (screen.tryTen != null) problems += "a \"Try 10 times!\""
+                    on("Storage", screen.storage, game)
                     val gap = screen.gapX?.let { units(Spot(it, 0)).x } ?: return problems + "no gap"
                     for (x in gap - 8..gap + 8) for (y in 675..815) if (game.nameAt(Spot(x, y)) != null) problems += "no gap at $x, $y"
                     if (abs(gap - (layout.right - 375)) > 3) problems += "gap at $gap"
@@ -142,8 +144,34 @@ class Screenshots(
                 val game = game().also { it.show(Banner.item("study")!!, "Trade for Ticket") }
                 if (screen is Screen.TradeConfirm) on("Yes, trade", screen.yes, game) else problems += "$screen"
             }
-            "traded" -> if (screen != Screen.Traded) problems += "$screen"
-            "storage-full" -> if (screen != Screen.StorageFull) problems += "$screen"
+            "traded" -> {
+                if (screen != Screen.Traded) problems += "$screen"
+                // A late tap can still hit what's behind the message.
+                val game = game().also { if (path.contains("/10/")) it.showStorage() else it.backToBanners() }
+                if (game.nameAt(units(blank)) != null) problems += "not blank: $blank"
+            }
+            "storage-full" -> if (screen is Screen.StorageFull) on("Ok, it's full", screen.ok, game().also { it.showFull() }) else problems += "$screen"
+            "sent" -> if (screen is Screen.Sent) on("Ok, sent", screen.ok, game().also { it.showSent() }) else problems += "$screen"
+            "storage" -> {
+                val game = game().also { it.showStorage() }
+                if (screen !is Screen.Storage) return listOf("$screen")
+                on("Use all", screen.useAll, game)
+                on("Exchange all", screen.exchangeAll, game)
+                on("arrow back", screen.back, game)
+                if (game.nameAt(units(blank)) != null) problems += "not blank: $blank"
+            }
+            "use-all" -> {
+                val game = game().also { it.showStorage("Use all") }
+                if (screen !is Screen.UseAll) return listOf("$screen")
+                on("Trade all", screen.trade, game)
+                on("No, use none", screen.no, game)
+            }
+            "trade-all" -> if (screen is Screen.TradeAll) on("Yes, trade all", screen.yes, game().also { it.showStorage("Use all", "Trade all") }) else problems += "$screen"
+            "exchange-all" -> if (screen is Screen.ExchangeAll) on("Exchange all for NP", screen.np, game().also { it.showStorage("Exchange all") }) else problems += "$screen"
+            "exchange-all-confirm" -> {
+                val game = game().also { it.showStorage("Exchange all", "Exchange all for NP") }
+                if (screen is Screen.ExchangeAllConfirm) on("Yes, all for NP", screen.yes, game) else problems += "$screen"
+            }
             else -> error(shown)
         }
         return problems

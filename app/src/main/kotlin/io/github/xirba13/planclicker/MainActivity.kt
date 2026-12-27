@@ -28,6 +28,7 @@ import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.xirba13.planclicker.PlanStore.Trouble
+import io.github.xirba13.planclicker.core.Mode
 import io.github.xirba13.planclicker.core.Plan
 import io.github.xirba13.planclicker.core.PlanException
 import io.github.xirba13.planclicker.core.Ticket
@@ -77,6 +78,15 @@ class MainActivity : AppCompatActivity() {
                 .setMessage(R.string.start_over_question)
                 .setPositiveButton(R.string.start_over) { _, _ -> store.startOver(); show() }
                 .setNegativeButton(R.string.cancel, null)
+                .show()
+        }
+        views.oneByOne.setOnClickListener { use(Mode.ONE_BY_ONE) }
+        views.tenByTen.setOnClickListener {
+            if (store.mode != Mode.TEN_BY_TEN) MaterialAlertDialogBuilder(this)
+                .setMessage(R.string.ten_by_ten_question)
+                .setPositiveButton(R.string.ten_by_ten_use) { _, _ -> use(Mode.TEN_BY_TEN) }
+                .setNegativeButton(R.string.cancel, null)
+                .setOnDismissListener { show() }
                 .show()
         }
         views.tap.setOnClickListener { start(taps = true) }
@@ -147,7 +157,8 @@ class MainActivity : AppCompatActivity() {
         val outcome = listOfNotNull(store.outcome, getString(R.string.plan_broken).takeIf { isBroken })
         views.outcome.isVisible = outcome.isNotEmpty()
         views.outcome.text = outcome.joinToString("\n")
-        views.startOver.isVisible = (done > 0 || store.trouble != Trouble.NONE) && !WatchService.running
+        showMode(plan, done)
+        views.startOver.isVisible = (done > 0 || store.open > 0 || store.trouble != Trouble.NONE) && !WatchService.running
         views.openSite.isVisible = plan.link.isNotEmpty()
         views.copyLink.isVisible = plan.link.isNotEmpty()
         views.stop.isVisible = WatchService.running
@@ -155,6 +166,21 @@ class MainActivity : AppCompatActivity() {
             button.isVisible = !WatchService.running
             button.isEnabled = next != null && !isBroken
         }
+    }
+
+    private fun use(mode: Mode) {
+        store.mode = mode
+        show()
+    }
+
+    private fun showMode(plan: Plan, done: Int) {
+        val isTen = store.mode == Mode.TEN_BY_TEN
+        views.mode.check(if (isTen) R.id.ten_by_ten else R.id.one_by_one)
+        for (button in listOf(views.oneByOne, views.tenByTen)) button.isEnabled = !WatchService.running
+        val tens = plan.tensAfter(done)
+        views.tens.isVisible = isTen && done < plan.draws.size
+        views.tens.text = if (tens == 0) getString(R.string.no_tens) else getString(R.string.tens, tens, plan.draws.size - done - tens * Plan.TEN)
+        views.beforeText.text = getString(R.string.before_text, getString(if (isTen) R.string.before_ten_by_ten else R.string.before_one_by_one))
     }
 
     private fun describe(plan: Plan, done: Int): String {
@@ -179,7 +205,8 @@ class MainActivity : AppCompatActivity() {
     private fun start() {
         val plan = store.plan() ?: return
         when {
-            store.trouble == Trouble.UNSEEN -> askAboutLastDraw(plan)
+            // The app can go on with prizes that are still in the game. But not while it watches somebody draw one by one.
+            store.trouble == Trouble.UNSEEN || !store.taps && store.mode == Mode.ONE_BY_ONE && store.open > 0 -> askAboutLastDraws(plan)
             !Settings.canDrawOverlays(this) -> explain(R.string.overlay_needed, R.string.allow) {
                 allowOverlay.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null)))
             }
@@ -192,22 +219,26 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** To go on, the app has to know whether that draw was made. If it was and nobody says so, it would be made twice. */
-    private fun askAboutLastDraw(plan: Plan) {
-        val draw = plan.draws[store.done]
+    /** To go on, the app has to know whether those draws were made. If they were and nobody says so, it would make them again. */
+    private fun askAboutLastDraws(plan: Plan) {
+        val draws = plan.draws.drop(store.done).take(store.open)
         val question = layoutInflater.inflate(R.layout.question, null) as TextView
-        question.text = getString(R.string.last_draw_question, store.done + 1, draw.item.name, draw.banner.label)
+        val answers = if (draws.size == 1) {
+            val draw = draws[0]
+            question.text = getString(R.string.last_draw_question, store.done + 1, draw.item.name, draw.banner.label)
+            arrayOf(getString(R.string.last_draw_made, draw.item.name), getString(R.string.last_draw_wrong), getString(R.string.last_draw_not_made))
+        } else {
+            question.text = getString(R.string.last_draws_question, store.done + 1, store.done + draws.size, draws.joinToString { it.item.name })
+            arrayOf(getString(R.string.last_draws_made), getString(R.string.last_draws_wrong), getString(R.string.last_draws_not_made))
+        }
         MaterialAlertDialogBuilder(this)
             .setCustomTitle(question)
-            .setItems(arrayOf(getString(R.string.last_draw_made, draw.item.name), getString(R.string.last_draw_wrong), getString(R.string.last_draw_not_made))) { _, answer ->
-                when (answer) {
-                    0 -> store.countNextDraw(plan)
-                    2 -> store.trouble = Trouble.NONE
-                }
+            .setItems(answers) { _, answer ->
+                if (answer != 1) store.settle(plan, areMade = answer == 0)
                 // After a wrong answer the question comes again with the next start.
                 store.outcome = if (answer == 1) getString(R.string.plan_broken) else null
                 show()
-                if (store.trouble == Trouble.NONE && store.done < plan.draws.size) start()
+                if (answer != 1 && store.done < plan.draws.size) start()
             }
             .setNegativeButton(R.string.cancel, null)
             .show()

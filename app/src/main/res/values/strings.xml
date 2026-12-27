@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Battle Cats Plan Clicker</string>
-    <string name="mode">Follows your plan in the game. It taps for you, or only shows you what to tap. Either way, it checks every result and stops when one isn\'t as planned.</string>
+    <string name="intro">Follows your plan in the game. It taps for you, or only shows you what to tap. Either way, it checks every result and stops when one isn\'t as planned.</string>
 
     <string name="plan">Plan</string>
     <string name="no_plan">No plan yet. Make one on the site and use \"Export for auto-clicker\" there. Then open that file here.</string>
@@ -30,8 +30,20 @@
     <string name="copy_new_seed_link">Copy new seed link</string>
     <string name="link_copied">Link copied</string>
 
+    <string name="mode">Mode</string>
+    <string name="one_by_one">1 by 1</string>
+    <string name="one_by_one_text">Makes one draw at a time. It exchanges every cat for NP and trades every base upgrade for tickets as it goes, and does nothing with your Cat Storage.</string>
+    <string name="ten_by_ten">10 by 10</string>
+    <string name="ten_by_ten_text">Makes 10 draws at once wherever it can, so it\'s faster. Everything goes to your Cat Storage. When that\'s full, it empties it: ALL base upgrades in it are traded for tickets, and ALL units in it are exchanged for NP. Not recommended if you have anything important there: use 1 by 1 instead.\n\nIf the game gives something that isn\'t in the plan, the tickets of the 10 draws are gone.\n\n\"Only watch\" shows you the same steps, and nothing happens to your storage unless you do it.</string>
+    <string name="ten_by_ten_question">10 by 10 empties your Cat Storage whenever it\'s full. All base upgrades in it are traded for tickets, and all units in it are exchanged for NP. That includes everything you have there now, and it can\'t be undone.\n\nIf there\'s anything you want to keep, take it out first or use 1 by 1.</string>
+    <string name="ten_by_ten_use">Use 10 by 10</string>
+    <string name="tens">What\'s left of this plan: %1$d × 10 draws at once, and %2$d one by one.</string>
+    <string name="no_tens">What\'s left of this plan never has 10 draws in a row on the same banner, so all of them are made one by one.</string>
+
     <string name="before">Before you start</string>
-    <string name="before_text">• Set the game\'s language to English.\n• Use the default system font.\n• Turn off blue light filters and anything else that changes the screen\'s colors.\n• Max out your base upgrades, so that they can be traded for tickets.\n• Leave at least one empty space in the Cat Storage.\n• Open Cat Capsules in the game.\n• Don\'t draw anything that isn\'t in the plan: it would change every later result.\n• While it taps, keep your hands off the game. You can always press Stop.</string>
+    <string name="before_text">• Set the game\'s language to English.\n• Use the default system font.\n• Turn off blue light filters and anything else that changes the screen\'s colors.\n• Max out your base upgrades, so that they can be traded for tickets.\n• %s\n• Open Cat Capsules in the game.\n• Don\'t draw anything that isn\'t in the plan: it would change every later result.\n• While it taps, keep your hands off the game. You can always press Stop.</string>
+    <string name="before_one_by_one">Leave at least one empty space in the Cat Storage.</string>
+    <string name="before_ten_by_ten">Take everything that you want to keep out of the Cat Storage.</string>
     <string name="start_tapping">Start tapping</string>
     <string name="start_watching">Only watch</string>
     <string name="overlay_needed">To show the next step and the Stop button over the game, this app needs the permission \"Display over other apps\". If the next screen shows a list, choose this app there. Then turn the permission on and come back.</string>
@@ -50,6 +62,8 @@
     <string name="stop">Stop</string>
     <string name="draw_status">Draw %1$d of %2$d: %3$s on %4$s</string>
     <string name="draw_checked">Draw %1$d of %2$d: %3$s, as planned</string>
+    <string name="emptying">The Cat Storage is full. Emptying it…</string>
+    <string name="empty_it">The Cat Storage is full. Make room in it</string>
     <string name="tap_tab">Tap the %s tab</string>
     <string name="tap_target">Tap %s</string>
     <string name="tapping_tab">Tapping the %s tab</string>
@@ -59,6 +73,10 @@
     <string name="unknown_screen">Unknown screen. Go back to Cat Capsules</string>
 
     <string name="question">The plan says %s. I have no picture of that name yet. Is this it?</string>
+    <plurals name="missed">
+        <item quantity="one">The prize of draw %1$s was closed before I could check it. Did the game give %2$s?\n\nIf you aren\'t sure, look in the Cat Storage before you answer.</item>
+        <item quantity="other">The prizes of draws %1$s were closed before I could check them. Did the game give all of these?\n%2$s\n\nIf you aren\'t sure, look in the Cat Storage before you answer.</item>
+    </plurals>
     <string name="yes">Yes</string>
     <string name="no">No</string>
     <string name="finished">All the draws of the plan are done.</string>
@@ -67,13 +85,28 @@
     <string name="game_left">I stopped because the game isn\'t in front any more.</string>
     <string name="taps_turned_off">I stopped because I can\'t tap any more. The permission was turned off.</string>
     <string name="failed">Something went wrong: %s</string>
-    <string name="not_counted">At least one more ticket was used on a draw that I couldn\'t confirm. The link to the site is from before that draw.</string>
+    <plurals name="not_counted">
+        <item quantity="one">At least one more ticket was used on a draw that I couldn\'t confirm. The link to the site is from before that draw.</item>
+        <item quantity="other">%d more tickets were used on draws that I couldn\'t confirm. The link to the site is from before those draws.</item>
+    </plurals>
     <string name="maybe_not_counted">\"Try once!\" had just been tapped, so one more ticket may have been used. The link to the site is from before that draw.</string>
+    <plurals name="not_checked">
+        <item quantity="one">One more draw was made, and its prize isn\'t checked yet. Leave it in the game: when you start again, I go on from there. The link to the site is from before that draw.</item>
+        <item quantity="other">%d more draws were made, and their prizes aren\'t checked yet. Leave them in the game: when you start again, I go on from there. The link to the site is from before those draws.</item>
+    </plurals>
+    <plurals name="maybe_not_checked">
+        <item quantity="one">\"Try once!\" had just been tapped. When you start again, I\'ll find out whether that draw was made. The link to the site is from before it.</item>
+        <item quantity="other">\"Try 10 times!\" had just been tapped. When you start again, I\'ll find out whether those %d draws were made. The link to the site is from before them.</item>
+    </plurals>
     <string name="close">Close</string>
 
     <string name="last_draw_question">The last run ended around draw %1$d, which should give %2$s on %3$s. What happened?</string>
     <string name="last_draw_made">It gave %s</string>
     <string name="last_draw_wrong">It gave something else</string>
     <string name="last_draw_not_made">That draw wasn\'t made</string>
+    <string name="last_draws_question">The last run ended in the middle of draws %1$d to %2$d. They should give: %3$s.\n\nIf their prizes are still in the game, put them away first. What happened?</string>
+    <string name="last_draws_made">They gave all of that</string>
+    <string name="last_draws_wrong">They gave something else</string>
+    <string name="last_draws_not_made">Those draws weren\'t made</string>
     <string name="plan_broken">The game gave something else, so the rest of this plan won\'t come true. Make a new plan on the site and open it here.</string>
 </resources>

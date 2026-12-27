@@ -3,6 +3,7 @@ package io.github.xirba13.planclicker
 import android.content.Context
 import androidx.core.content.edit
 import io.github.xirba13.planclicker.core.Banner
+import io.github.xirba13.planclicker.core.Mode
 import io.github.xirba13.planclicker.core.Plan
 import io.github.xirba13.planclicker.core.PlanException
 import io.github.xirba13.planclicker.core.PlanReader
@@ -35,6 +36,9 @@ class PlanStore(context: Context) {
     val tickets: Map<Ticket, Int>
         get() = Ticket.entries.filter { progress.contains(it.key) }.associateWith { progress.getInt(it.key, 0) }
 
+    /** How many draws after the [done] ones were made, or may have been, whose prizes the next run can still check. */
+    val unchecked: Int get() = progress.getInt("unchecked", 0)
+
     var trouble: Trouble
         get() = Trouble.entries[progress.getInt("trouble", 0)]
         set(value) = progress.edit { putInt("trouble", value.ordinal) }
@@ -49,15 +53,24 @@ class PlanStore(context: Context) {
         get() = settings.getBoolean("taps", false)
         set(value) = settings.edit { putBoolean("taps", value) }
 
-    fun save(done: Int, tickets: Map<Ticket, Int>) = progress.edit {
+    /** How the app makes the draws, or suggests to make them. */
+    var mode: Mode
+        get() = Mode.entries[settings.getInt("mode", Mode.ONE_BY_ONE.ordinal)]
+        set(value) = settings.edit { putInt("mode", value.ordinal) }
+
+    fun save(done: Int, tickets: Map<Ticket, Int>, unchecked: Int) = progress.edit {
         putInt("done", done)
+        putInt("unchecked", unchecked)
         for ((kind, left) in tickets) putInt(kind.key, left)
     }
 
-    /** The user has seen that the next draw of the [plan] was made, and gave what it should. */
-    fun countNextDraw(plan: Plan) {
+    /** The draws that the next run would have to settle: those that are [unchecked], or the one that only the user saw. */
+    val open: Int get() = if (trouble == Trouble.UNSEEN) maxOf(1, unchecked) else unchecked
+
+    /** The user has seen whether the [open] draws of the [plan] were made. If so, they gave what they should. */
+    fun settle(plan: Plan, areMade: Boolean) {
         val kind = plan.draws[done].banner.ticket
-        save(done + 1, tickets[kind]?.let { mapOf(kind to it - 1) } ?: emptyMap())
+        if (areMade) save(done + open, tickets[kind]?.let { mapOf(kind to it - open) } ?: emptyMap(), unchecked = 0) else save(done, emptyMap(), unchecked = 0)
         trouble = Trouble.NONE
     }
 

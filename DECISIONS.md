@@ -5,7 +5,18 @@ and how to build and test it.
 
 ## Decisions
 
-- **Single draws only**, never the 10-draw button, so that every prize is checked before the next draw.
+- **Two modes.** 1 by 1 checks every prize before the next draw, exchanges it right away and never touches the
+  Cat Storage. 10 by 10 is about 4 times faster, but a wrong prize costs ten tickets, and it empties the storage. So
+  1 by 1 is what you get without choosing, and choosing 10 by 10 asks first.
+- **10 by 10 puts every prize away with "Ok"** and empties the storage only when the game says that it's full, before a
+  single draw as well. If it's still full then, it stops.
+- **"Only watch" in 10 by 10 goes by the ticket count.** Whoever closes ten prizes in a row can be quicker than the
+  looks. So a prize that nobody could read doesn't end the run there. On the next banner screen the count tells how
+  many are missing, and the app asks about them. In 1 by 1 it stops, as it always did.
+- **What only 10 by 10 may tap is refused in 1 by 1** (`Target.isForTen`), so no mistake elsewhere can open the
+  storage there. The "Yes" of "Use all" would use up all upgrades. `ScreenReader` doesn't even tell where it is.
+- **Questions about prizes that the user closed come on the banner screen.** From there it's possible to look into
+  the storage before answering.
 - **Stop instead of guessing.** On a wrong prize or an unknown screen the app doesn't tap any more and leaves
   the game as it is.
 - **English game text only.** Buttons and names are recognised as pictures, and each language has others.
@@ -27,15 +38,17 @@ and how to build and test it.
 ## How it's built
 
 - `core`: the plan importer (`PlanReader`) and the loop (`PlanRunner`), a pure state machine that is given looks at
-  the screen and answers with taps. `FakeGame` is a pretend game that loses taps, reacts late and gives wrong
-  prizes, for random tests of both ways to use the loop: tapping and watching.
+  the screen and answers with taps. `TenWatcher` is another one, for watching somebody play 10 by 10. They share how a
+  prize is judged (`Judge.kt`) and the way through the storage (`Cleanup`), and to the app both are a `Follower`.
+  `FakeGame` is a pretend game that loses taps, reacts late and gives wrong prizes, for random tests of all ways to
+  use the loops.
 - `vision`: `ScreenReader` turns a picture of the screen into what it shows: which screen, which buttons and where,
   the name of the prize, the ticket count.
 - `app`: `ScreenCapture` takes the pictures, `Watcher` runs the loop, `Front` tells whether the game is in front,
   `TapService` is the accessibility service that makes the taps, and `Overlay` draws the bar, the arrow and the
   cards.
 - `standin`: an app that looks like the game and reacts to real touches with the rules of `FakeGame`, for trying the
-  whole app on an emulator. It can be slow, lose taps, give a wrong prize or show a message.
+  whole app on an emulator. It can be slow, lose taps, give a wrong prize, show a message or have a full storage.
 
 ## Plan file (version 1)
 
@@ -81,6 +94,30 @@ shift things horizontally, so x must always come from detection.
   words "no more space": they score 0.989 or more on all devices, and 0.42 at most on any other screenshot. The
   message's "Ok" is 307 units right of the middle, at y 594. In the game, in MuMu Player and on a Redmi Note 8T, the
   app saw it 0.6 s after its tap and stopped 0.3 s later.
+- "Try 10 times!" says "Try 3 times!" with 3 tickets, and that text scores up to 0.74 as "10 times". So the button only
+  counts if the ticket count says 10 or more, too.
+- Every prize comes up behind a white screen: after a roll 4.8 s after the tap, and in a pull of ten also after each
+  "Ok". By itself it would take about 3.6 s to fade, and a tap anywhere ends it. In a recording every one of them was
+  ended like that, after 0.3 to 0.73 s. Nobody has tried sooner. So the app taps as soon as two looks have shown that the
+  last prize is gone. That also makes sure that the next one, even if it's equal, is a new one. In the game, on a Redmi
+  Note 8T, that first tap ended the white screen.
+- Ten draws at once: "Ok" looks different for two frames when it's pressed, the prize stays for 0.13 s more, and one frame
+  later the screen is white. While a prize goes away it can flicker: gone for one frame, and back for one. The banner
+  screen is back 0.7 s after the last. In the game, on a Redmi Note 8T, every pull of ten took the app 17.0 s. Without
+  those taps it would be 45 s.
+- "Ok" is always 482 units right of the middle, at y 758 (854 readings: 480 to 484, and 757.5 to 758.3). So the reader
+  can find the name while "Ok" is pressed, too. A quick player's finger is there as soon as the prize is.
+- After "Ok" on a cat or an upgrade that was drawn alone, "Sent to Cat Storage" comes up, with its own "Ok" at the same
+  place as the one of the full storage. After ten draws at once it doesn't. When it's closed, the prize behind it can
+  be seen again for 0.13 s.
+- "Try 10 times!" needs 10 empty spaces. With 122 of 128 in use it brought up the message about the full storage.
+- Emptying the storage: Storage > (steel doors, 1.5 s) > Use all > Trade for Ticket > Yes > tap anywhere > Exchange all
+  for NP/XP > Exchange for NP > Yes > back. The banner is the one from before. The app needs 12 s on an emulator. When
+  there is nothing left to exchange, both buttons are grey.
+- Near the limit of 9,999 NP, "Exchange for NP" is disabled. The app doesn't know that screen: it waits and stops. That
+  stays like this, and the README says what to do.
+- In the storage every question has a "Yes" or "NP" somewhere else, so the app goes by a word of the text: "activated",
+  "receive", "Everything", and "units" with "NP". All score 0.966 or more on all devices, and 0.56 at most on others.
 - Names: right 0.984 or more, closest wrong one at least 0.073 behind (Catamin [B]/[C]). Compare against
   the banner's whole pool, require 0.95 and a clear gap to the runner-up.
 - Names are cut by a rule, not by eye, and some lose their first letters: the picture for Axe Cat says
@@ -121,6 +158,15 @@ only known from internet images.
 Never tap: Try 10 times, Draw for Free, Use now, Exchange for XP, Change to XP, Cat Food, Storage, back,
 No, X, the side arrows.
 
+10 by 10 differs in this:
+
+- 4: with ten draws in a row on this banner and 10 tickets or more, tap "Try 10 times!" instead. If that button isn't
+  there for 1.5 s, "Try once!" will do.
+- 5: the storage is full: empty it, once per draw, and return to 1.
+- 7: always "Ok", and "Ok" again on "Sent to Cat Storage". Then tap the white screen away and return to 6 for the next of
+  the ten prizes.
+- 8: after ten draws the count must be exactly ten lower.
+
 ## Between two runs
 
 A run can end in the middle of a draw. Starting again would then make that draw twice and waste a ticket, as
@@ -131,6 +177,11 @@ the seed has moved on. Two things prevent it:
 - `PlanStore.tickets` remembers how many tickets there should be. If the banner screen shows fewer, the run
   ends before the first tap, whatever the user has answered.
 
+After ten draws at once, `PlanStore.unchecked` remembers how many prizes weren't checked. They wait in the game, so the
+next run can go on with them without a question. If the banner screen is there instead, the ticket count tells whether
+the ten draws were made at all, and if so, the user has to tell what they gave. A run that was only watching can't know how
+many draws were made at once. If there were fewer than it thought, the count tells that, too.
+
 ## Traps, and what guards against them
 
 - **"Ok" sits where a roll button appears next**: "Try 10 times!", or "Try once!" for the last ticket. A
@@ -138,12 +189,34 @@ the seed has moved on. Two things prevent it:
   screen has its gap between both buttons, and taps only once when it can't tell where that is.
 - **One odd look**: a single blurred frame of the recording read as another screen. Good news needs 2
   looks, bad news 3 looks and 1.5 s.
+- **Which of the ten prizes is it?** Nothing on screen tells. Two equal ones in a row look like one whose "Ok" got
+  lost, and between two runs the user may have closed some. So the loop keeps every place in the plan that fits
+  (`PlanRunner.places`). The prizes that follow, and how many there are, leave only the right one. In between it
+  counts only what's certain. And with exactly ten taps on "Ok", each of them was for the next prize. So at the end the
+  names that were there at each tap have to be the plan's, one by one.
+- **In the storage the middle of the screen isn't empty.** Things float there and open when touched, so a late tap to
+  close "Traded" could hit one. There the app taps on the bar at the bottom, beside the arrow back.
 - **A quick player** can roll again between two looks, so watching has its own timing
   (`Timing.WATCHING`), and every prize is checked, also one whose roll wasn't seen. A stall can hide a
   whole draw: only a ticket count from before can clear that up.
+- **What a recording shows isn't always the game's own doing.** The pauses between ten prizes looked as if the game made
+  them shorter and shorter, but it was the player who tapped sooner every time. Version 0.7 was first tested like that,
+  and in the game it waited 3.6 s for every prize.
+- **A quick player with ten prizes** can close one between two looks, or two equal ones can look like one. `TenWatcher`
+  keeps all explanations that fit what it saw (`Guess`), the ones with the fewest missing prizes first. It doesn't take
+  more than one look at a prize to see that somebody is that quick, and from then on it doesn't call a prize wrong that
+  could also be a later one. The ticket count then leaves one explanation, or shows that none fits.
+- **A tab that can't be seen hasn't always vanished.** The last ticket takes its banner away. But the reader also doesn't
+  find a tab for two frames while a finger is on it, and in the first look after an answer the card with the question
+  can still cover it. Both made the app ask about draws that nobody had made. So a tab only counts as gone after 1.5 s,
+  and after an answer both loops start looking afresh.
+- **The storage's doors look like the beginning of a roll**: there is nothing but the title. So `TenWatcher` forgets a
+  roll that ended in the storage, and doesn't expect one on the way out.
 - **Smart AutoClicker's detector** stops taking in new pictures 10 minutes after it starts inside any
   other app. Its matching would go on, and tap, using an old picture. This app has its own.
-- **The overlay is in the pictures too**, so its windows stay off everything the reader looks at.
+- **The overlay is in the pictures too**, so its windows stay off everything the reader looks at. To be sure, the bar
+  and the arrow at every button it can point at were drawn onto all screenshots (604 pictures): none was read
+  differently.
 - **A tap by the app ends any touch that is under way**, also the user's. A press on Stop could get lost that
   way, so Stop reacts as soon as the finger is down. Measured on Android 11 and 14 with the app tapping all
   the time: Stop felt 80 of 80 presses, and 15 of them were cut off before the finger was up again. Test this
@@ -194,6 +267,8 @@ keytool -genkeypair -keystore plan-clicker.jks -alias plan-clicker -keyalg RSA -
 
 ## What's left
 
-- Longer plans in the game, and draws on Normal and Catfruit. Nobody has tried those yet.
+- Draws on Normal and Catfruit in the game. Nobody has tried those yet.
+- What "Use all" asks when there are no upgrades in the storage. If "Trade for Ticket" is missing there, the app taps
+  "No" and goes on.
 - Pictures of the names above.
 - How the game shows 1,000 tickets or more.

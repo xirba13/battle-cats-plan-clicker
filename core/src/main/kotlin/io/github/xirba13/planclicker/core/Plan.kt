@@ -28,4 +28,20 @@ data class Plan(
         val kept = hash.split("&").filter { it.isNotEmpty() && it.substringBefore("=") !in setOf("s", "last", "t") }
         return "$site#" + (now.map { "${it.key}=${it.value}" } + kept).joinToString("&")
     }
+
+    /** Whether the draws from [place] on, counted from 0, can be made at once: [TEN] in a row on the same banner. */
+    fun areTenAt(place: Int): Boolean =
+        draws.subList(place, minOf(place + TEN, draws.size)).let { ten -> ten.size == TEN && ten.all { it.banner == ten[0].banner } }
+
+    /** How many times that is so for what's left after the first [done] draws. */
+    fun tensAfter(done: Int): Int {
+        var place = done
+        var tens = 0
+        while (place < draws.size) if (areTenAt(place)) { tens++; place += TEN } else place++
+        return tens
+    }
+
+    companion object {
+        const val TEN = 10
+    }
 }

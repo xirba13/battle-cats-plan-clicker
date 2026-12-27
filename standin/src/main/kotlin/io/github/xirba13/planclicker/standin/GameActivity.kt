@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -52,7 +53,9 @@ class GameActivity : Activity() {
 
 /**
  * Settings, one per line: `normal=20`, `lucky=20` and `luckyG=20` (tickets), `banner=np` (the first one on screen),
- * `wrong=2:axe-cat` (the second draw gives an Axe Cat), `full=2` (there the storage is full, until "Storage" is touched),
+ * `wrong=2:axe-cat` (the second draw gives an Axe Cat), `full=2` (there the storage is full, until it's emptied),
+ * `stored=40` (as many cats as upgrades are in the storage), `space=128` (it holds so many), `stuck=5` (and some can't be
+ * exchanged), `greysUseAll=true` ("Use all" can't be touched without upgrades in it),
  * `lost=0.1` (a tenth of all touches do nothing), `slowness=2`, `okFreeze=4000` (for so long "Ok" seems dead),
  * `popup=9000` (when a message comes up) and `seed=1` (for the luck).
  */
@@ -73,6 +76,10 @@ private class GameView(context: Context, private val folder: File) : View(contex
         keepsLateTaps = true,
         okFreeze = setting("okFreeze", "0").toLong(),
         fullAt = setOfNotNull(setting("full", "").toIntOrNull()?.minus(1)),
+        space = setting("space", "128").toInt(),
+        stored = List(setting("stored", "0").toInt()) { Banner.item(if (it % 2 == 0) "cat" else "study")!! },
+        stuck = setting("stuck", "0").toInt(),
+        greysUseAll = setting("greysUseAll", "false").toBoolean(),
         random = random,
     ).also { it.popupAt = SystemClock.uptimeMillis() + setting("popup", "999999999").toLong() }
 
@@ -81,6 +88,7 @@ private class GameView(context: Context, private val folder: File) : View(contex
         override fun create(name: String): Bitmap = BitmapFactory.decodeFile(folder.resolve("$name.png").path) ?: error("no picture of $name")
     }
 
+    private val white = Paint().apply { color = Color.argb(170, 255, 255, 255) }
     private var shown = ""
     private var shownSince = 0L
     private var prize = ""
@@ -102,8 +110,14 @@ private class GameView(context: Context, private val folder: File) : View(contex
             is Screen.NpOrXp -> "np-or-xp"
             is Screen.NpConfirm -> "np-confirm"
             is Screen.TradeConfirm -> "trade-confirm"
-            Screen.Traded -> "traded"
-            Screen.StorageFull -> "storage-full"
+            Screen.Traded -> if (game.isInStorage) "traded-all" else "traded"
+            is Screen.StorageFull -> "storage-full"
+            is Screen.Sent -> "sent"
+            is Screen.Storage -> "storage" + (if (screen.useAll == null) "-no-use" else "") + if (screen.exchangeAll == null) "-no-exchange" else ""
+            is Screen.UseAll -> "use-all" + if (screen.trade == null) "-no-trade" else ""
+            is Screen.TradeAll -> "trade-all"
+            is Screen.ExchangeAll -> "exchange-all"
+            is Screen.ExchangeAllConfirm -> "exchange-all-confirm"
             is Screen.Unknown -> if (!screen.inGame) "popup" else if (game.rolls.size > game.putAway.size) "rolling" else "nothing"
         }
         if (name != shown) {
@@ -118,6 +132,8 @@ private class GameView(context: Context, private val folder: File) : View(contex
         // The banner screen comes in from the left, so for a moment only a part of it is there.
         if (screen is Screen.Roll) canvas.clipRect(0f, 0f, (now - shownSince) * 1600f / WIPE_MS, 900f)
         if (name != "nothing") canvas.drawBitmap(pictures[if (name == "rolling") "rolling-${minOf((now - shownSince) / 1_000, 4)}" else name], 0f, 0f, null)
+        // Not faded, as that makes no difference to the app.
+        if (game.whiteOnScreen) canvas.drawRect(0f, 76f, 1600f, 824f, white)
         if (screen is Screen.Roll) screen.tickets.toString().reversed().forEachIndexed { i, digit ->
             canvas.drawBitmap(pictures["digit-$digit"], digitsAt.getProperty(screen.banner.id).toFloat() - 41 * i - 4, 838f, null)
         }
@@ -140,8 +156,9 @@ private class GameView(context: Context, private val folder: File) : View(contex
     /** Logs what has happened since the last time. */
     private fun tell() {
         game.pressed.drop(told.first).forEach { Log.i(TAG, "pressed $it") }
-        game.rolls.drop(told.second).forEach { Log.i(TAG, "rolled ${it.id}, tickets left ${game.tickets.values.joinToString(" ")}") }
-        game.putAway.drop(told.third).forEach { Log.i(TAG, "put away $it") }
+        // Every line is different, as Android leaves out equal ones.
+        game.rolls.withIndex().drop(told.second).forEach { (i, it) -> Log.i(TAG, "rolled ${it.id}, draw ${i + 1}, tickets left ${game.tickets.values.joinToString(" ")}") }
+        game.putAway.drop(told.third).forEach { Log.i(TAG, "put away $it, in the storage ${game.storage.size}") }
         told = Triple(game.pressed.size, game.rolls.size, game.putAway.size)
     }
 

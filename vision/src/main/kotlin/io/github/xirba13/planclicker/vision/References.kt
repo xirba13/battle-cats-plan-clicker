@@ -2,7 +2,10 @@ package io.github.xirba13.planclicker.vision
 
 import io.github.xirba13.planclicker.core.Banner
 
-/** A picture the reader looks for, and the height of its top edge. That height is the same on every phone. */
+/**
+ * A picture the reader looks for, and the height of its top edge. That height is the same on every phone. Some buttons
+ * look the same at two heights.
+ */
 internal enum class Mark(val file: String, val top: Int) {
     TITLE_CAT("title_cat", 12),
     TITLE_LUCKY("title_lucky", 12),
@@ -23,7 +26,25 @@ internal enum class Mark(val file: String, val top: Int) {
     YES("yes", 718),
     YES_TRADE("yes_trade", 578),
     TRADED("traded", 403),
+    TEN("ten", 668),
     STORAGE_FULL("storage_full", 416),
+    SENT("sent", 392),
+    MESSAGE_OK("ok", 571),
+    TITLE_STORAGE("title_storage", 12),
+    USE_ALL("use_all", 840),
+    EXCHANGE_ALL("exchange_all", 840),
+    BACK("back", 768),
+    ACTIVATED("activated", 328),
+    TRADE_ALL("trade_all", 528),
+    NO("no", 516),
+    RECEIVE("receive", 528),
+    YES_TRADE_ALL("yes_trade", 710),
+    TRADED_ALL("traded_all", 403),
+    EVERYTHING("everything", 304),
+    EXCHANGE_ALL_NP("exNP", 521),
+    UNITS("units", 268),
+    NP("np", 196),
+    YES_EXCHANGE_ALL("yes", 521),
 }
 
 /** A mark's picture, and the same at half and at a quarter of the size, where there's much less to compare. */

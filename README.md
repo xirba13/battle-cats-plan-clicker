@@ -2,8 +2,8 @@
 
 An Android app that follows a plan from
 [Battle Cats Normal Gacha Explorer](https://bc-normal-gacha.xirba13.com) in the
-game, one draw at a time, and checks every prize against it. It taps for you, or
-only shows you what to tap.
+game, one draw at a time or ten at once, and checks every prize against it. It taps
+for you, or only shows you what to tap.
 
 > ⚠️ **Experimental.** It spends real tickets, and a draw can't be undone. It
 > stops as soon as something doesn't match the plan, but try a short plan first.
@@ -23,20 +23,36 @@ creator of this app is not responsible for any bans or lost accounts.
 3. **Open Cat Capsules in the game** — the bar at the top says which draw is next.
    The app makes it, or an arrow points at what to tap.
 4. **Every prize is checked** — the app reads its name. Only if it's the planned
-   one, the draw counts as done and the prize is put away:
+   one, the draw counts as done and the prize is put away.
 
-   | Prize | Button |
-   | --- | --- |
-   | Cats and Li'l cats | Exchange for NP |
-   | Base upgrades | Trade for Ticket |
-   | Anything else | Ok |
-
-A draw takes about 10 seconds. Progress is saved after every one. **Open on the
-site**, **Copy link** and, when a run ends, **Copy new seed link** use the seed,
-last item and tickets from right after the last draw that was done, so you can look
-for a new path from there.
+Progress is saved after every draw. **Open on the site**, **Copy link** and, when a
+run ends, **Copy new seed link** use the seed, last item and tickets from right after
+the last draw that was done, so you can look for a new path from there.
 
 When you only watch, wait for "as planned" in the bar before you close a prize.
+
+## 1 by 1 or 10 by 10
+
+| | 1 by 1 | 10 by 10 |
+| --- | --- | --- |
+| Draws | One at a time. | Ten at once with "Try 10 times!", wherever the plan has ten in a row on the same banner and you have ten tickets. The others one at a time. |
+| Time for ten draws | About 95 seconds | About 17 seconds |
+| Cats and Li'l cats | Exchange for NP | Ok, so they go to the Cat Storage |
+| Base upgrades | Trade for Ticket | Ok, so they go to the Cat Storage |
+| Anything else | Ok | Ok |
+| Cat Storage | Never touched. When it's full, the app stops. | When it's full, the app empties it and goes on. |
+| A prize that isn't in the plan | costs one ticket. | costs all ten, as they were used at once. |
+
+On average, 10 by 10 saves about 78 seconds for every ten draws in a row on the same
+banner. That's 13 minutes for 100 draws. (Measured in the game, on a Redmi Note 8T.)
+
+> ⚠️ **10 by 10 empties the whole Cat Storage**, with everything you had there
+> before: all maxed base upgrades are traded for tickets, and all units are exchanged
+> for NP. That can't be undone. If you have anything important there, use 1 by 1.
+
+**Only watch** works with both. It shows you the same steps, and nothing happens to your
+storage unless you do it. When you close prizes faster than the app can look, 10 by 10
+asks you about the ones it missed, and 1 by 1 stops.
 
 ## Prerequisites
 
@@ -47,8 +63,8 @@ When you only watch, wait for "as planned" in the bar before you close a prize.
 - **No blue light filter**, or anything else that changes the screen's colors.
   The app tells some things apart by their color, such as which banner is chosen.
 - **Maxed base upgrades**, so that they can be traded for tickets.
-- **At least one empty space in the Cat Storage.** When it's full, the game
-  doesn't draw.
+- **At least one empty space in the Cat Storage** for 1 by 1, as the game doesn't
+  draw when it's full. For 10 by 10, nothing in it that you want to keep.
 - **The right seed and last item** on the site. If one is wrong, the prizes
   won't match and the app stops.
 - **No draws outside the plan** on these banners. Each one moves the seed and
@@ -77,8 +93,9 @@ other way for one app to tap in another. It asks for nothing more there. It hear
 which app opens a window, but can't read what's in it. Android's warning about
 "full control" is the same for every app in that list.
 
-- It makes single draws only, and never touches "Try 10 times!", "Draw for
-  Free!", "Use now", anything for XP, Cat Food or Storage.
+- It never touches "Draw for Free!", "Use now", anything for XP or Cat Food, nor the
+  "Yes" that would use up everything in the Cat Storage. 1 by 1 never touches "Try 10
+  times!" or the storage either.
 - It only taps on a screen that it knows and that holds still, while the game is
   in front. If you open the notifications, it waits. If you go to another app, the
   run ends.
@@ -91,7 +108,8 @@ It leaves the game as it is and says why when:
 - the prize isn't the planned one, or was closed before it could be read
 - the ticket count doesn't fit the draws it saw
 - the plan needs a banner that isn't on screen, or a ticket you don't have
-- the Cat Storage is full, so the game can't draw
+- the Cat Storage is full, so the game can't draw. In 10 by 10 only if it still is
+  after the app has emptied it
 - the game doesn't react, or shows something it doesn't know
 - it couldn't see the game for so long that it can't tell what happened
 - you press **Stop** in the bar, in the notification or in the app
@@ -99,6 +117,16 @@ It leaves the game as it is and says why when:
 If a run ends in the middle of a draw, the next one begins with a question: did
 that draw give what it should? The app also remembers how many tickets there
 should be. If there are fewer, it stops before it spends another one.
+
+After ten draws at once, the prizes wait in the game until someone closes them. If a
+run ends in between, leave them there: the next one goes on with them. If you close
+some yourself, the app asks you what they were.
+
+## Known problem
+
+**NP close to the limit of 9,999.** The game then disables the button for NP, so the
+app can't exchange any units. After a while it stops. Spend some NP, or exchange the
+units for XP yourself, and start again: the app goes on where it stopped.
 
 ## Names it asks about
 
@@ -121,20 +149,25 @@ until the next run. When you press **Stop** or go to another app, it keeps none.
   G: plans of 9 and 15 draws in MuMu Player (Android 15), and of 13 and 9 draws on
   a Redmi Note 8T (Android 11). It also stopped on both at a full storage, and on
   the Redmi at plans that didn't fit the game
+- the same 10 by 10, with Normal+, Catseye and Lucky Ticket: plans of 138 and 114
+  draws on the Redmi Note 8T, during which the app also emptied the full storage, and
+  of 60 draws in MuMu Player
 - the game itself, while somebody played and the app watched: a plan of 7 draws in
-  MuMu Player and one of 5 draws on a Redmi Note 8T
-- 104 screenshots from an emulator and three phones, also scaled to 720p, 1080p
+  MuMu Player and one of 5 draws on a Redmi Note 8T, and 10 by 10 a plan of 11 draws
+  in MuMu Player
+- 129 screenshots from an emulator and three phones, also scaled to 720p, 1080p
   and 1440p screens
 - a recording of five draws, on a PC and played on emulators with Android 11
-  (1600x900) and Android 16 (2400x1080)
-- tapping, against a stand-in for the game on emulators with Android 11 and 14
-  (partly also 16): with lost taps, slow reactions, wrong prizes, messages, other
-  apps coming up and Stop at bad moments
+  (1600x900) and Android 16 (2400x1080), and recordings of ten draws at once and of
+  the storage being emptied, on a PC
+- tapping, and watching a pretend player, with a stand-in for the game on emulators
+  with Android 11 and 14 (partly also 16): with lost taps, slow reactions, wrong
+  prizes, messages, other apps coming up, a full storage and Stop at bad moments
 - hundreds of thousands of random games against a pretend game that loses taps,
-  reacts late, stalls and gives wrong prizes
+  reacts late, stalls and gives wrong prizes, also with pretend players who are quick
+  or careless
 
-Not yet in the game itself: plans of more than 15 draws, and draws on Normal and
-Catfruit.
+Not yet in the game itself: draws on Normal and Catfruit.
 
 ## Building it
 
@@ -156,7 +189,7 @@ Some tests need files or settings from outside the project:
 | --- | --- |
 | `BC_SCREENSHOTS` | The folder with the pictures named in [`screenshots.tsv`](vision/src/testFixtures/resources/screenshots.tsv). They aren't included, as they show the game. Without it those tests are skipped. |
 | `BC_RECORDING` | The recording that `RecordingTest` follows. Without it that test is skipped. |
-| `RANDOM_RUNS` | Which random games to play, such as `4000-20000`. The default is `0-4000`. |
+| `RANDOM_RUNS` | Which random games to play, such as `4000-20000`. Without it, each of those tests plays a few thousand. |
 
 To read the screenshots on a phone too, and see how long that takes there:
 

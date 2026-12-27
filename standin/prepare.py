@@ -16,7 +16,8 @@ files = {}
 for line in listed.read_text(encoding="utf-8").splitlines():
     name, shown = line.split("\t")
     if name.startswith("emulator/"):
-        files.setdefault(shown, name)
+        # The storage has its own message for a trade.
+        files.setdefault("traded-all" if shown == "traded" and name.startswith("emulator/10/") else shown, name)
 
 
 def screenshot(shown):
@@ -78,6 +79,16 @@ for shown in files:
         save(f"result-{item}", screenshot(shown))
     elif not item:
         save(kind, screenshot(shown))
+# Grey buttons, as I have no screenshots of them.
+storage, use, exchange = screenshot("storage"), (slice(836, 892), slice(500, 760)), (slice(836, 892), slice(760, 1180))
+for name, grey in (("-no-use", [use]), ("-no-exchange", [exchange]), ("-no-use-no-exchange", [use, exchange])):
+    picture = storage.copy()
+    for button in grey:
+        picture[button] = picture[button] * 0.5
+    save("storage" + name, picture)
+picture = screenshot("use-all")
+picture[495:592, 1000:1370] = picture[495:592, 1000:1370] * 0.5
+save("use-all-no-trade", picture)
 for i in range(5):
     save(f"rolling-{i}", frame(14 + i))
 popup = (rolls["np"] * 0.35).astype(np.uint8)

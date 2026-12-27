@@ -23,6 +23,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.IntentCompat
 import io.github.xirba13.planclicker.core.Plan
 import io.github.xirba13.planclicker.core.Target
+import io.github.xirba13.planclicker.core.numbers
 
 /** Keeps the [Watcher] running while the user is in the game, and puts what it says over the game. */
 class WatchService : Service() {
@@ -74,8 +75,11 @@ class WatchService : Service() {
                 val draw = status.draw
                 val due = status.due
                 overlay.say(
-                    if (status.checked) getString(R.string.draw_checked, status.number, plan.draws.size, draw.item.name)
-                    else getString(R.string.draw_status, status.number, plan.draws.size, draw.item.name, draw.banner.label),
+                    when {
+                        status.emptying -> getString(if (taps) R.string.emptying else R.string.empty_it)
+                        status.checked -> getString(R.string.draw_checked, status.number, plan.draws.size, draw.item.name)
+                        else -> getString(R.string.draw_status, status.number, plan.draws.size, draw.item.name, draw.banner.label)
+                    },
                     when {
                         due?.target == Target.TAB -> getString(if (taps) R.string.tapping_tab else R.string.tap_tab, draw.banner.label)
                         due != null -> getString(if (taps) R.string.tapping_target else R.string.tap_target, due.target.label)
@@ -89,11 +93,22 @@ class WatchService : Service() {
             is Status.Question -> overlay.ask(
                 getString(R.string.question, status.expected.name), status.picture?.toBitmap(), R.string.yes, R.string.no,
             ) { watcher?.answer(it) }
+            is Status.Missed -> {
+                val names = status.places.joinToString { plan.draws[it].item.name }
+                val question = resources.getQuantityString(R.plurals.missed, status.places.size, numbers(status.places), names)
+                overlay.ask(question, null, R.string.yes, R.string.no) { watcher?.answer(it) }
+            }
             is Status.Ended -> {
+                val open = status.unchecked
                 val message = listOfNotNull(
                     status.message ?: getString(R.string.finished),
                     getString(R.string.done_of, store.done, plan.draws.size).takeIf { status.message != null },
-                    if (status.unconfirmed) getString(R.string.not_counted) else getString(R.string.maybe_not_counted).takeIf { status.inDoubt },
+                    when {
+                        open > 0 && !status.wrong -> resources.getQuantityString(if (status.unconfirmed) R.plurals.not_checked else R.plurals.maybe_not_checked, open, open)
+                        status.unconfirmed -> maxOf(1, open).let { resources.getQuantityString(R.plurals.not_counted, it, it) }
+                        status.inDoubt -> getString(R.string.maybe_not_counted)
+                        else -> null
+                    },
                 ).joinToString("\n")
                 store.outcome = message
                 running = false

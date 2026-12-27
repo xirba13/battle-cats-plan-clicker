@@ -8,6 +8,7 @@ import io.github.xirba13.planclicker.core.Plan
 import io.github.xirba13.planclicker.core.PlanRunner
 import io.github.xirba13.planclicker.core.Screen
 import io.github.xirba13.planclicker.core.Target
+import io.github.xirba13.planclicker.core.TenWatcher
 import io.github.xirba13.planclicker.core.Ticket
 import io.github.xirba13.planclicker.core.Timing
 import io.github.xirba13.planclicker.vision.Pictures.toPicture
@@ -83,6 +84,16 @@ class RecordingTest {
             order.forEachIndexed { i, target -> if (target == Target.SKIP) assertEquals(Target.TRY_ONCE, order[i - 1]) }
             if (every <= 5) assertEquals(expected, order)
             if (every == 5 && first == 0) println("INFO suggested " + shown.joinToString { (i, t) -> "%.1f s %s".format(i / fps.toDouble(), t) })
+
+            // With ten by ten it would suggest something else for the prizes. But it can follow this player, too.
+            val watcher = TenWatcher(plan)
+            end = Action.Wait
+            for (i in first until readings.size step every) {
+                end = watcher.look(Look(i * 1000L / fps, readings[i].screen, readings[i].blank))
+                if (end != Action.Wait) break
+            }
+            assertEquals("every $every from $first, ten by ten", Action.Done, end)
+            assertEquals(5, watcher.done)
         }
         val rolls = readings.map { it.screen }.filterIsInstance<Screen.Roll>()
         println("INFO ${readings.size} frames, tickets seen " + rolls.map { "${it.banner.id} ${it.tickets}" }.distinct())

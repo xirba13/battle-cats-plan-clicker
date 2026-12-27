@@ -10,12 +10,15 @@ import android.util.Log
 import io.github.xirba13.planclicker.PlanStore.Trouble
 import io.github.xirba13.planclicker.core.Action
 import io.github.xirba13.planclicker.core.Draw
+import io.github.xirba13.planclicker.core.Follower
 import io.github.xirba13.planclicker.core.Front
 import io.github.xirba13.planclicker.core.Item
 import io.github.xirba13.planclicker.core.Look
+import io.github.xirba13.planclicker.core.Mode
 import io.github.xirba13.planclicker.core.Plan
 import io.github.xirba13.planclicker.core.PlanRunner
 import io.github.xirba13.planclicker.core.Screen
+import io.github.xirba13.planclicker.core.TenWatcher
 import io.github.xirba13.planclicker.core.Timing
 import io.github.xirba13.planclicker.core.Why
 import io.github.xirba13.planclicker.vision.Picture
@@ -27,11 +30,11 @@ import java.io.File
 sealed interface Status {
     /**
      * [draw] is the next one, or when [checked], the last one: its result was the expected one, and has to be put away.
-     * [arriving]: the user has to open the banner screen first. [lost]: for a while the screen hasn't been one that
-     * the reader knows, like a message of the game.
+     * [arriving]: the user has to open the banner screen first. [emptying]: the storage was full. [lost]: for a while
+     * the screen hasn't been one that the reader knows, like a message of the game.
      */
     data class Watching(
-        val draw: Draw, val number: Int, val checked: Boolean, val due: Action.Tap?, val arriving: Boolean, val lost: Boolean,
+        val draw: Draw, val number: Int, val checked: Boolean, val due: Action.Tap?, val arriving: Boolean, val emptying: Boolean, val lost: Boolean,
     ) : Status
 
     /** Is the name on [picture] the one of [expected]? To be answered with [Watcher.answer]. */
@@ -39,11 +42,15 @@ sealed interface Status {
         override fun toString() = "Question(${expected.id})"
     }
 
+    /** Did the draws at all these [places] in the plan, counted from 0, give what they should? Also for [Watcher.answer]. */
+    data class Missed(val places: List<Int>) : Status
+
     /**
      * [message] is null when every draw of the plan is done. [unconfirmed]: another ticket was used on a draw whose
-     * result wasn't the expected one, or wasn't seen. [inDoubt]: maybe one was.
+     * result wasn't the expected one, or wasn't seen. [inDoubt]: maybe one was. [unchecked]: how many draws the next run
+     * can go on with, as long as nothing was [wrong].
      */
-    data class Ended(val message: String?, val unconfirmed: Boolean, val inDoubt: Boolean) : Status
+    data class Ended(val message: String?, val unconfirmed: Boolean, val inDoubt: Boolean, val unchecked: Int, val wrong: Boolean) : Status
 }
 
 /**
@@ -60,7 +67,11 @@ class Watcher(
 ) {
     private val thread = HandlerThread("reader").apply { start() }
     private val handler = Handler(thread.looper)
-    private val runner = PlanRunner(plan, store.done, if (taps) Timing() else Timing.WATCHING, store.tickets)
+    private val runner: Follower = when {
+        taps -> PlanRunner(plan, store.done, Timing(), store.tickets, store.mode, store.unchecked)
+        store.mode == Mode.TEN_BY_TEN -> TenWatcher(plan, store.done, store.tickets, store.unchecked)
+        else -> PlanRunner(plan, store.done, Timing.WATCHING, store.tickets)
+    }
     private val front = Front(GAMES)
     private lateinit var capture: ScreenCapture
     private lateinit var reader: ScreenReader
@@ -92,13 +103,13 @@ class Watcher(
         look()
     }
 
-    /** The user's answer to [Status.Question]. */
+    /** The user's answer to [Status.Question] or [Status.Missed]. */
     fun answer(isExpected: Boolean) = onThread {
         if (!asking || ended) return@onThread
         asking = false
-        val draw = plan.draws[runner.done]
-        if (isExpected) reader.namePicture()?.let {
-            store.learn(draw.item.id, draw.banner, it)
+        val name = (shown as? Status.Question)?.expected?.takeIf { isExpected }
+        if (name != null) reader.namePicture()?.let {
+            store.learn(name.id, plan.draws[runner.number - 1].banner, it)
             reader = ScreenReader(store.references())
         }
         runner.answer(isExpected)
@@ -145,26 +156,26 @@ class Watcher(
         }
         val seen = reading
         if (seen != null) {
-            val isGame = seen.screen !is Screen.Unknown || seen.screen == Screen.Unknown(true)
+            val isGame = seen.screen != Screen.Unknown(inGame = false)
             if (isGame) knownAt = now
             val place = if (taps) front.look(now, isGame, pictureAt) else Front.Place.THERE
             if (taps && TapService.current == null) return end(context.getString(R.string.taps_turned_off))
             if (place == Front.Place.LEFT) return end(context.getString(R.string.game_left))
             // While something else may be in front, the loop doesn't get to ask for a tap.
             if (place == Front.Place.THERE && !stopping) when (val action = runner.look(Look(now, seen.screen, seen.blank))) {
-                is Action.AskName -> ask(action.expected)
+                is Action.AskName -> ask(Status.Question(action.expected, reader.nameBoxPicture()))
+                is Action.AskPrizes -> ask(Status.Missed(action.places))
                 is Action.Stop -> return end(action.message, action.why)
                 Action.Done -> return end(null)
                 is Action.Tap -> if (taps) tap(action)
                 Action.Wait -> Unit
             }
         }
-        if (runner.done != store.done || runner.tickets != store.tickets) store.save(runner.done, runner.tickets)
+        if (runner.done != store.done || runner.tickets != store.tickets || runner.unchecked != store.unchecked) save()
         if (asking) return // goes on after the answer
-        val checked = runner.closing || runner.draw == null
-        val number = if (checked) runner.done else runner.done + 1
         val arriving = runner.arriving && seen?.screen !is Screen.Roll
-        tell(Status.Watching(plan.draws[number - 1], number, checked, runner.due, arriving, lost = now - knownAt > LOST_MS))
+        val number = runner.number
+        tell(Status.Watching(plan.draws[number - 1], number, runner.isChecked, runner.due, arriving, runner.emptying, lost = now - knownAt > LOST_MS))
         onThread(delayMs = (now + EVERY_MS - SystemClock.elapsedRealtime()).coerceAtLeast(10), ::look)
     }
 
@@ -174,9 +185,11 @@ class Watcher(
         Log.i(TAG, "tap ${action.target} at ${action.spot.x}, ${action.spot.y}" + if (made) "" else ", dropped")
     }
 
-    private fun ask(expected: Item) {
+    private fun save() = store.save(runner.done, runner.tickets, runner.unchecked)
+
+    private fun ask(question: Status) {
         asking = true
-        tell(Status.Question(expected, reader.nameBoxPicture()))
+        tell(question)
     }
 
     private fun tell(status: Status) {
@@ -192,14 +205,19 @@ class Watcher(
         TapService.onOpened = null
         Log.i(TAG, "$looks looks, $pictures pictures, ${apart / maxOf(1, looks)} ms apart, $farthest ms at most")
         val inDoubt = taps && runner.inDoubt
-        store.save(runner.done, runner.tickets)
-        store.trouble = if (why == Why.WRONG_ITEM) Trouble.WRONG else if (runner.unconfirmed || inDoubt) Trouble.UNSEEN else Trouble.NONE
+        save()
+        store.trouble = when {
+            why == Why.WRONG_ITEM -> Trouble.WRONG
+            runner.unchecked > 0 -> Trouble.NONE // the next run goes on with those
+            runner.unconfirmed || inDoubt -> Trouble.UNSEEN
+            else -> Trouble.NONE
+        }
         // The screen that made the loop stop tells what went wrong, or what the reader still has to learn. When the user
         // stops or leaves, it can show another app, and that's nobody's business.
         if (why != null) picture?.let { last -> stopPicture.outputStream().use { last.toBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) } }
         if (::capture.isInitialized) capture.close()
         projection.stop()
-        tell(Status.Ended(message, runner.unconfirmed, inDoubt))
+        tell(Status.Ended(message, runner.unconfirmed, inDoubt, runner.unchecked, wrong = why == Why.WRONG_ITEM))
         thread.quitSafely()
     }
 

@@ -159,10 +159,14 @@ class Overlay(service: Context, private val staysOn: Boolean, onStop: () -> Unit
         // The arrow's tip, or the ring's middle, in units from the top. Not on the buttons' texts: those are read.
         val y = when (tap.target) {
             Target.TAB -> 176
-            Target.TRY_ONCE -> 655
-            Target.EXCHANGE, Target.TRADE -> 682
+            Target.TRY_ONCE, Target.TRY_TEN -> 655
+            Target.EXCHANGE, Target.TRADE, Target.OPEN_STORAGE -> 682
             Target.EXCHANGE_NP, Target.CONFIRM_NP, Target.OK -> 692
-            Target.CONFIRM_TRADE -> 550
+            Target.CONFIRM_TRADE, Target.CLOSE_SENT, Target.CLOSE_FULL -> 538
+            Target.USE_ALL, Target.EXCHANGE_ALL -> 830
+            Target.TRADE_ALL, Target.USE_NONE, Target.EXCHANGE_ALL_NP, Target.CONFIRM_ALL_NP -> 495
+            Target.CONFIRM_TRADE_ALL -> 688
+            Target.LEAVE_STORAGE -> 755
             Target.SKIP, Target.CLOSE_TRADED -> (tap.spot.y / u).roundToInt()
         } * u
         val top = when (marker.shape) {
