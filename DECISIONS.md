@@ -134,8 +134,8 @@ shift things horizontally, so x must always come from detection.
 
 ## No reference image yet
 
-Cat Jobs (Lucky, Catfruit), 50K XP, 200K XP, the five Catfruit Seeds, the five Catfruits, Epic Catfruit
-and Catfruit's 500K XP. The app asks about them. Epic Catfruit, and the Normal and Catfruit tabs, are
+50K XP, 200K XP, the five Catfruit Seeds, the five Catfruits, Epic Catfruit and Catfruit's 500K XP, so only
+prizes of the Catfruit banner. The app asks about them. Epic Catfruit, and the Normal and Catfruit tabs, are
 only known from internet images.
 
 ## Loop per draw

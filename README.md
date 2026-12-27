@@ -130,9 +130,10 @@ units for XP yourself, and start again: the app goes on where it stopped.
 
 ## Names it asks about
 
-It has no picture yet of 50K XP, 200K XP, Catfruit's 500K XP, Cat Jobs, Epic
-Catfruit, or the other Catfruits and their seeds. When the plan expects one of
-them, the app shows you the name it sees and asks. After a **Yes** it knows it.
+It has no picture yet of some prizes on the Catfruit banner: 50K XP, 200K XP,
+500K XP, Epic Catfruit, and the other Catfruits and their seeds. When the plan
+expects one of them, the app shows you the name it sees and asks. After a **Yes**
+it knows it.
 
 ## What it sees and keeps
 
@@ -155,7 +156,7 @@ until the next run. When you press **Stop** or go to another app, it keeps none.
 - the game itself, while somebody played and the app watched: a plan of 7 draws in
   MuMu Player and one of 5 draws on a Redmi Note 8T, and 10 by 10 a plan of 11 draws
   in MuMu Player
-- 129 screenshots from an emulator and three phones, also scaled to 720p, 1080p
+- 130 screenshots from an emulator and three phones, also scaled to 720p, 1080p
   and 1440p screens
 - a recording of five draws, on a PC and played on emulators with Android 11
   (1600x900) and Android 16 (2400x1080), and recordings of ten draws at once and of

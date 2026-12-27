@@ -51,7 +51,7 @@ class ScreenReaderTest {
         val missing = Banner.entries.flatMap { b -> b.pool.filter { !Pictures.references.knows(it.id, b) }.map { "${b.id} ${it.id}" } }
         val fruit = listOf("purple", "red", "blue", "green", "yellow")
         assertEquals(
-            (listOf("cf 50k-xp", "cf cat-jobs", "cf 200k-xp", "cf 500k-xp", "cf epic-catfruit", "lt cat-jobs") + fruit.map { "cf $it-catfruit-seed" } + fruit.map { "cf $it-catfruit" }).toSet(),
+            (listOf("cf 50k-xp", "cf 200k-xp", "cf 500k-xp", "cf epic-catfruit") + fruit.map { "cf $it-catfruit-seed" } + fruit.map { "cf $it-catfruit" }).toSet(),
             missing.toSet(),
         )
     }
