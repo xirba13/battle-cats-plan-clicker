@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.xirba13.planclicker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.8"
+        versionCode = 10
+        versionName = "0.8.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

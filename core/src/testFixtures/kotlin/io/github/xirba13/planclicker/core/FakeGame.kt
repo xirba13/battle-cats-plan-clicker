@@ -390,7 +390,7 @@ class FakeGame(
                     banner,
                     tabs().associateWith { at("tab ${it.id}") },
                     once?.spot,
-                    tickets.getValue(banner.ticket),
+                    minOf(tickets.getValue(banner.ticket), 999), // the game's counter goes no further
                     right - 375,
                     buttons().find { it.name == "Try 10 times!" }?.spot,
                     at("Storage"),
@@ -457,6 +457,10 @@ class FakePhone(
     var answer = true
     /** Prizes that only the user saw. */
     val told = mutableListOf<Draw>()
+
+    /** The app asked about draws that nobody had made. */
+    var askedInVain = false
+        private set
     private val onTheirWay = ArrayDeque<Pair<Long, Spot>>()
     private var isCovered = false
     var looks = 0
@@ -485,7 +489,8 @@ class FakePhone(
                 is Action.AskPrizes -> {
                     val draws = runner.plan.draws.slice(action.places)
                     told += draws
-                    runner.answer(draws.map { it.item } == game.given.slice(action.places))
+                    if (action.places.last() >= game.given.size) askedInVain = true
+                    runner.answer(action.places.all { game.given.getOrNull(it) == runner.plan.draws[it].item })
                     isCovered = true
                 }
                 is Action.Stop, Action.Done -> return action

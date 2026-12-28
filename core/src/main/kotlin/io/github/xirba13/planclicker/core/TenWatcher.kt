@@ -91,6 +91,15 @@ class TenWatcher(
     /** So many prizes of the last roll came up while I looked. */
     private var fromRoll = 0
 
+    /**
+     * A roll that began with 999 tickets: the game shows that for any more, too. Its first draw is at [at]. If at least
+     * [tenFrom] tickets are gone since, it was ten draws at once.
+     */
+    private class FullRoll(val at: Int, val tenFrom: Int)
+
+    /** The last roll, if it was one of those. */
+    private var fullRoll: FullRoll? = null
+
     /** Another roll before this one gave something that I didn't see. */
     private var isOpen = false
 
@@ -135,6 +144,16 @@ class TenWatcher(
 
     /** Since the tickets were counted, there was no look for so long that a prize can have come and gone. */
     private var wasBlind = false
+
+    init {
+        // The same for a pull of ten from an earlier run, going by how many of its prizes that has checked.
+        val kind = plan.draws.getOrNull(done)?.banner?.ticket
+        if (unchecked > 0 && tickets[kind] == COUNTER_END - TEN + unchecked) {
+            rolledFor = kind
+            fromRoll = TEN - unchecked
+            fullRoll = FullRoll(done - fromRoll, tenFrom = 1 - fromRoll)
+        }
+    }
 
     // What the screen shows, and since when.
     private var seen: Any? = null
@@ -294,12 +313,17 @@ class TenWatcher(
 
     /** A roll goes on, or was over before I saw it. */
     private fun begin() {
+        // If I missed the banner screen before it, the number from before the last roll is still the newest one.
+        val isFull = glimpse?.let { it.second == COUNTER_END } ?: (fullRoll != null)
         glimpse?.let { (kind, there) ->
+            recount(kind, there)
             withTickets(kind, there).takeIf { it.isNotEmpty() }?.let { guesses = it }
             rolledFor = kind
         }
         if (!isRolling) {
             size = nextSize()
+            // If the plan has no ten here, several single draws are more likely.
+            fullRoll = if (isFull) FullRoll(guesses.first().at + 1, tenFrom = if (size == TEN) 2 else TEN) else null
             beforeRoll = pullEnd to limit
             limit += TEN
             isOpen = pullEnd > guesses.first().at + 1
@@ -475,6 +499,7 @@ class TenWatcher(
             ticketsLeft[kind] = there
         }
         if (!steady) return Action.Wait
+        recount(kind, there)
         val fitting = withTickets(kind, there)
         val guess = fitting.find { it.wrong == null }
         if (guess == null) return fitting.firstOrNull()?.let { stop(Why.WRONG_ITEM, countUntilWrong(it).message) } ?: miscount(kind, there)
@@ -487,6 +512,7 @@ class TenWatcher(
             limit = done
         }
         ticketsLeft[kind] = there
+        if (rolledFor == kind) fullRoll = null
         blindFor = 0
         wasBlind = false
         if (wasInStorage) {
@@ -525,16 +551,28 @@ class TenWatcher(
         return point(if (ten != null) Target.TRY_TEN else Target.TRY_ONCE, button)
     }
 
+    /**
+     * If there were 999 tickets or more before the last roll, their number only tells how many draws it made at least. But
+     * more than one at once are ten. So this sets how many tickets there must have been, now that there are so many.
+     */
+    private fun recount(kind: Ticket, there: Int) {
+        val roll = fullRoll?.takeIf { rolledFor == kind } ?: return
+        val gone = COUNTER_END - there
+        val size = if (fromRoll > 1 || gone >= roll.tenFrom) TEN else maxOf(fromRoll, gone)
+        ticketsLeft[kind] = there + (roll.at + size - done).coerceAtLeast(0)
+    }
+
     /** The guesses that go with so many tickets [there]. If more draws were made than prizes seen, the last ones are missing. */
     private fun withTickets(kind: Ticket, there: Int): List<Guess> {
         val left = ticketsLeft[kind] ?: return guesses
-        if (there == COUNTER_END) return guesses // it may not go any further
+        if (there == COUNTER_END && left <= COUNTER_END) return guesses // it may not go any further
+        val canBeMore = left == COUNTER_END || fullRoll != null && rolledFor == kind
         return simplest(
             guesses.mapNotNull { guess ->
                 val more = left - there - used(kind, guess)
                 val last = minOf(guess.at + more, plan.draws.size - 1) // or some were made after the plan
                 when {
-                    more == 0 || more < 0 && left == COUNTER_END -> guess
+                    more == 0 || more < 0 && canBeMore -> guess
                     more < 0 -> guess.takeIf { used(kind, it) == 0 } // the game can give some away
                     plan.draws.subList(guess.at + 1, last + 1).any { it.banner.ticket != kind } -> null
                     else -> guess.copy(at = last, unseen = guess.unseen + (guess.at + 1..last))

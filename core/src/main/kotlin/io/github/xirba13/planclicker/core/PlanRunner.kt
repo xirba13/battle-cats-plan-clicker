@@ -348,14 +348,14 @@ class PlanRunner(
             else if (left == toCome) ask(pullEnd) // the last ticket takes its banner away
             else noBanner(next)
         }
+        // After 999, which can also have been more, their number doesn't tell how many draws were made. So it asks about all.
+        if (left != null && beganFull(left) && (screen.tickets ?: 0) >= left - toCome) return ask(pullEnd)
         return when (screen.tickets) {
             null -> waiting(timing.screen, "I can't read how many ${next.banner.ticket.label} tickets are left.")
-            // The counter may not go any further, and then it doesn't tell anything.
-            left.takeIf { it != COUNTER_END } -> if (!sure) Action.Wait else {
+            left -> if (!sure) Action.Wait else {
                 pullEnd = done
                 choose(look)
             }
-            left -> ask(pullEnd)
             in (left ?: 0) - toCome until (left ?: 0) -> if (!sure) Action.Wait else {
                 pullEnd = done + checkNotNull(left) - screen.tickets
                 ask(pullEnd)
@@ -363,6 +363,9 @@ class PlanRunner(
             else -> whenSure(Why.RESULT_MISSED, "Something was drawn before ${title(next)}, and I didn't see the result.", isMissed = true)
         }
     }
+
+    /** The game showed 999 tickets before the last pull, if there should be so many [left] now. It shows that for any more, too. */
+    private fun beganFull(left: Int) = left == COUNTER_END || left + TEN - toCome == COUNTER_END
 
     /** Asks about the prizes before the one of the draw at [until]. By now all others of this pull are checked. */
     private fun ask(until: Int): Action {
@@ -419,8 +422,8 @@ class PlanRunner(
         when {
             there == null -> return if (isSame && left != null) waiting(timing.screen, "I can't read how many $tickets are left.") else null
             left == null -> blindness(blindFor)?.let { return whenSure(Why.RESULT_MISSED, it) }
-            // Whether the game counts past 999 isn't known. If it doesn't show more, a draw won't change it.
-            there == COUNTER_END && left >= COUNTER_END - pull -> Unit
+            // The game shows 999 for any more, too. So up to ten draws later, there can be more than expected.
+            there > left && left >= COUNTER_END - TEN -> Unit
             there < left && last == null -> return whenSure(
                 Why.RESULT_MISSED, "Something was drawn before ${title(plan.draws[done])}, and I didn't see the result.", isMissed = true,
             )
@@ -664,8 +667,9 @@ class PlanRunner(
     /** An earlier run that was only watching couldn't know how many draws were made at once. If there were fewer, the tickets tell. */
     private fun shorten(screen: Screen.Roll) {
         if (pullEnd != leftEnd || toCome == 0 || plan.draws[done].banner.ticket != screen.banner.ticket) return
-        val made = (ticketsLeft[screen.banner.ticket] ?: return) - (screen.tickets ?: return)
-        if (made in 0 until toCome) pullEnd = done + made
+        val left = ticketsLeft[screen.banner.ticket] ?: return
+        val made = left - (screen.tickets ?: return)
+        if (made in 0 until toCome && !beganFull(left)) pullEnd = done + made
     }
 
     /**

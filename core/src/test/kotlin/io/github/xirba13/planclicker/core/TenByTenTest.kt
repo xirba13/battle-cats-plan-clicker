@@ -99,6 +99,31 @@ class TenByTenTest {
         }
     }
 
+    /** The game shows 999 for any more, too. So ten draws later, any number from 989 on is right. */
+    @Test
+    fun `more tickets than the game can show are no problem`() {
+        for (mode in Mode.entries) for (tickets in 995..1_030) {
+            val plan = plan(Banner.NORMAL_PLUS to 34, tickets = tickets)
+            val game = FakeGame(plan, plan.tickets.toMutableMap(), Banner.NORMAL_PLUS)
+            assertEquals("$mode, $tickets", Action.Done, FakePhone(game, runner(plan, mode = mode)).run())
+            assertEquals(if (mode.makesTens) listOf(10, 10, 10, 1, 1, 1, 1) else List(34) { 1 }, game.pulls)
+        }
+    }
+
+    /** Below that, each number has to be the right one. */
+    @Test
+    fun `any other number of tickets is wrong`() {
+        for (mode in modes) for (more in listOf(-1, 1, 5)) {
+            val plan = plan(Banner.NORMAL_PLUS to 34, tickets = 998)
+            val game = FakeGame(plan, plan.tickets.toMutableMap(), Banner.NORMAL_PLUS)
+            val phone = FakePhone(game, runner(plan, mode = mode))
+            while (game.rolls.isEmpty()) assertNull(phone.play(phone.t + 50))
+            game.tickets.merge(Ticket.NORMAL, more, Int::plus)
+            val end = phone.run() as Action.Stop
+            assertEquals(Why.WRONG_COUNT to "After Draw 10 (10A) there should be 988 normal tickets, but the game shows ${988 + more}.", end.why to end.message)
+        }
+    }
+
     @Test
     fun `a wrong prize costs all ten tickets, and it says so`() {
         val plan = plan(List(12) { Banner.NORMAL_PLUS to cat })
@@ -260,6 +285,27 @@ class TenByTenTest {
         assertTrue("$told", told > 1_000)
     }
 
+    /** The same with too many tickets to show, or just enough to get below that. Then their number doesn't tell how many draws were made. */
+    @Test
+    fun `can also be stopped at any moment around 999`() {
+        var told = 0
+        for (mode in modes) for (at in 0L..45_000L step 100) for (isClosed in listOf(false, true)) {
+            val plan = plan(Banner.NORMAL_PLUS to 11, Banner.LUCKY to 1, Banner.NORMAL_PLUS to 10, tickets = 985 + Random(at).nextInt(40))
+            val game = FakeGame(plan, plan.tickets.toMutableMap(), Banner.NORMAL_PLUS)
+            val first = runner(plan, mode = mode)
+            val before = FakePhone(game, first, Random(at))
+            before.play(at)
+            val story = "$mode, $at, $isClosed: ${first.done} done, ${first.unchecked} unchecked, ${first.tickets} of ${game.tickets} left after ${game.pressed.takeLast(12)}"
+            if (isClosed) game.backToBanners()
+            val phone = FakePhone(game, runner(plan, after = first, mode = mode), Random(at), startAt = before.t + 2_000)
+            assertEquals(story, Action.Done, phone.run())
+            assertEquals(story, plan.draws.map { it.banner }, game.rolls)
+            if (!isClosed) assertEquals(story, 0, phone.told.size)
+            told += phone.told.size
+        }
+        assertTrue("$told", told > 1_000)
+    }
+
     /**
      * The same with exchanges, which can be stopped halfway, too. The next run can be in any mode. Whichever it is, it
      * finishes the exchange that had begun, and then does with the prizes what it always does.
@@ -405,12 +451,19 @@ class TenByTenTest {
 
     /** Random plans on random phones, with a small storage and a user who stops the app now and then. */
     @Test
-    fun `no bad luck wastes a ticket`() {
+    fun `no bad luck wastes a ticket`() = play(isFull = false)
+
+    /** The same with more tickets than the game can show, or just enough to get below that. */
+    @Test
+    fun `no bad luck wastes a ticket around 999`() = play(isFull = true)
+
+    private fun play(isFull: Boolean) {
         val ends = mutableMapOf<String, Int>()
         val falseAlarms = mutableListOf<String>()
         val mixUps = mutableListOf<String>()
         val late = mutableSetOf<String>()
         val wentOn = mutableSetOf<String>()
+        var inVain = 0
         for (run in runs) {
             val random = Random(run)
             val banners = listOf(Banner.NORMAL_PLUS, Banner.CATSEYE, Banner.LUCKY, Banner.LUCKY_G)
@@ -420,6 +473,8 @@ class TenByTenTest {
             val plan = plan(rows.flatMap { (b, n) -> List(n) { b to if (few) b.pool.take(2).random(random) else b.pool.random(random) } })
             val needed = plan.draws.groupingBy { it.banner.ticket }.eachCount()
             val tickets = Ticket.entries.associateWith { (needed[it] ?: 0) + if (random.nextBoolean()) 0 else random.nextInt(0, 30) }.toMutableMap()
+            // With luck of its own, so the games stay the same.
+            if (isFull) Random(-1 - run).let { luck -> for (kind in Ticket.entries) tickets[kind] = luck.nextInt(985, 1_025) }
             val atFirst = tickets.values.sum()
             val wrongAt = if (random.nextInt(4) == 0) random.nextInt(plan.draws.size) else -1
             val wrong = plan.draws.getOrNull(wrongAt)?.let { d -> d.banner.pool.filter { it != d.item }.random(random) }
@@ -471,7 +526,10 @@ class TenByTenTest {
                 val pullEnd = game.pulls.runningFold(0, Int::plus).find { it > wrongAt } ?: Int.MAX_VALUE
                 if (wrong != null && game.rolls.size > pullEnd) assertTrue(story, isResumed).also { wentOn += story }
                 if (why == Why.WRONG_ITEM) {
-                    if (wrong == null || game.rolls.size <= wrongAt) (if (isTouched) mixUps else falseAlarms) += story
+                    // When the game shows 999 before and after, nothing tells that the last tap got lost. And with 990 left, a
+                    // single draw looks like the last one of ten that began with 1,000.
+                    if (phone.askedInVain) assertTrue(story, (game.screen() as Screen.Roll).tickets in listOf(990, 999)).also { inVain++ }
+                    else if (wrong == null || game.rolls.size <= wrongAt) (if (isTouched) mixUps else falseAlarms) += story
                     break
                 }
                 last = runner
@@ -483,9 +541,10 @@ class TenByTenTest {
         }
         println(
             "RUNS " + ends.toSortedMap() + ", ${falseAlarms.size} false alarms, ${mixUps.size} after prizes were closed by hand, " +
-                "${late.size} wrong prizes noticed late, ${wentOn.size} times it went on after one",
+                "${late.size} wrong prizes noticed late, ${wentOn.size} times it went on after one, asked $inVain times about draws that nobody made",
         )
         (falseAlarms + wentOn).take(5).forEach { println("INFO $it") }
         assertTrue("${falseAlarms.size}, ${late.size}, ${wentOn.size}", maxOf(falseAlarms.size, late.size, wentOn.size) <= maxOf(1, runs.count() / 1_000))
+        assertTrue("$inVain", inVain <= if (isFull) runs.count() / 50 else 0)
     }
 }

@@ -157,8 +157,8 @@ until the next run. When you press **Stop** or go to another app, it keeps none.
   draws on the Redmi Note 8T, during which the app also emptied the full storage, and
   of 60 draws in MuMu Player
 - 10 by 10, exchanging as it goes: a plan of 79 draws in MuMu Player, with ten at once
-  on Normal+ and single draws on Catseye, Lucky Ticket and Lucky Ticket G. Also tried
-  on a Redmi Note 8T
+  on Normal+ and single draws on Catseye, Lucky Ticket and Lucky Ticket G, and one of
+  12 draws that began with more than 999 tickets. Also tried on a Redmi Note 8T
 - the game itself, while somebody played and the app watched: a plan of 7 draws in
   MuMu Player and one of 5 draws on a Redmi Note 8T, and 10 by 10 a plan of 11 draws
   in MuMu Player

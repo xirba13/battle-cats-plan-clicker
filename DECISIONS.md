@@ -89,9 +89,8 @@ shift things horizontally, so x must always come from detection.
   0 tickets. Find the tabs again before every draw.
 - During a roll the title bar is the only thing left that the reader knows.
 - Ticket count: yellow digits 41 px apart in a black pill at the bottom. The last digit's place is
-  measured from the end of the pill, on rows above and below the digits (`PILL_ROWS`). The highest count
-  on any screenshot is 999, which may be where the game stops counting: how 1,000 or more would look
-  isn't known.
+  measured from the end of the pill, on rows above and below the digits (`PILL_ROWS`). The game shows 999
+  for any more, too: with 1,004 tickets it said 999, and 994 after ten draws.
 - Trading base upgrades gives Rare Tickets, one for every five. It never changes the counts above.
 - With the Cat Storage full, "Try once!" brings up "Unable to draw a Cat Capsule as there is no more space in the Cat
   Storage." The screen goes dark at once, the text follows 0.1 s later, and no ticket is used. The app looks for the
@@ -164,7 +163,7 @@ only known from internet images.
    - cat or Li'l cat: Exchange for NP/XP > Exchange for NP > Yes
    - base upgrade: Trade for Ticket > Yes > tap anywhere on the "Traded" message
    - anything else: Ok
-8. Back on the banner screen: the count must be exactly one lower. Otherwise stop.
+8. Back on the banner screen: the count must be exactly one lower, unless it was 999. Otherwise stop.
 
 Never tap: Try 10 times, Draw for Free, Use now, Exchange for XP, Change to XP, Cat Food, Storage, back,
 No, X, the side arrows.
@@ -194,7 +193,8 @@ the seed has moved on. Two things prevent it:
 After ten draws at once, `PlanStore.unchecked` remembers how many prizes weren't checked. They wait in the game, so the
 next run can go on with them without a question. If the banner screen is there instead, the ticket count tells whether
 the ten draws were made at all, and if so, the user has to tell what they gave. A run that was only watching can't know how
-many draws were made at once. If there were fewer than it thought, the count tells that, too.
+many draws were made at once. If there were fewer than it thought, the count tells that, too. After 999 it doesn't, so
+then the app asks about all of them.
 
 A run can also end in the middle of an exchange. The question on screen doesn't say which prize it's about. It's nearly
 always the last one that was checked. But the user can also have closed some and begun to exchange another one, whose name
@@ -213,6 +213,11 @@ The prizes that follow leave only the right one, and it asks about those that it
   (`PlanRunner.places`). The prizes that follow, and how many there are, leave only the right one. In between it
   counts only what's certain. And with exactly ten taps on "Ok", each of them was for the next prize. So at the end the
   names that were there at each tap have to be the plan's, one by one.
+- **999 tickets can be more.** Up to version 0.8 both loops took that number literally. Ten draws after 1,004 tickets, the
+  app expected 989 and stopped at 994. And if a run had ended in the middle of those ten and the user had closed the prizes,
+  it believed that only five draws had been made, and made ten more at the wrong place. So after 999, a lower number only
+  tells how many draws were made at least, and more than one at once are ten (`beganFull`, `FullRoll`). When it's still 999,
+  it doesn't even tell whether there was a draw.
 - **In the storage the middle of the screen isn't empty.** Things float there and open when touched, so a late tap to
   close "Traded" could hit one. There the app taps on the bar at the bottom, beside the arrow back.
 - **A quick player** can roll again between two looks, so watching has its own timing
@@ -293,4 +298,6 @@ keytool -genkeypair -keystore plan-clicker.jks -alias plan-clicker -keyalg RSA -
 - What "Use all" asks when there are no upgrades in the storage. If "Trade for Ticket" is missing there, the app taps
   "No" and goes on.
 - Pictures of the names above.
-- How the game shows 1,000 tickets or more.
+- A question with a third answer, "Not made". With 999 tickets before and after, nothing tells whether the last ten draws
+  were made, if all their prizes were closed between two runs. Tapping, the app then asks if they gave what's in the plan.
+  When it only watches, it takes them for not made.

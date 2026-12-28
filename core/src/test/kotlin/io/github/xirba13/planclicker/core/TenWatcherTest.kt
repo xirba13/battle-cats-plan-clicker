@@ -184,8 +184,8 @@ class TenWatcherTest {
 
     @Test
     fun `leads through a whole plan`() {
-        val plan = plan(Banner.NORMAL_PLUS to 23, Banner.LUCKY_G to 11, Banner.CATSEYE to 2)
-        for (mode in modes) for (layout in Layout.ALL) for (stored in listOf(0, 30)) {
+        for (tickets in listOf(500, 999, 1_004, 1_015)) for (mode in modes) for (layout in Layout.ALL) for (stored in listOf(0, 30)) {
+            val plan = plan(Banner.NORMAL_PLUS to 23, Banner.LUCKY_G to 11, Banner.CATSEYE to 2, tickets = tickets)
             val game = FakeGame(plan, plan.tickets.toMutableMap(), Banner.CATSEYE, layout, space = 45, stored = List(stored) { listOf(cat, study)[it % 2] })
             val table = Table(game, plan, TenWatcher(plan, mode = mode), Random(1), Habits(follows = true), mode = mode)
             assertEquals("$mode, ${layout.name}, $stored: ${game.pressed.takeLast(12)}", Action.Done, table.play(900_000))
@@ -307,19 +307,57 @@ class TenWatcherTest {
         }
     }
 
+    /** The game shows 999 for any more, too. So around that, only the prizes tell that there were ten. */
     @Test
     fun `asks about the prizes that a quick player closed`() {
-        val plan = plan(List(10) { Banner.NORMAL_PLUS to if (it % 2 == 0) study else cat } + List(2) { Banner.LUCKY_G to Banner.LUCKY_G.pool[it] })
-        val game = FakeGame(plan, plan.tickets.toMutableMap(), Banner.NORMAL_PLUS)
-        val watcher = TenWatcher(plan)
-        val table = Table(game, plan, watcher, Random(1), Habits(follows = true))
-        while (watcher.done < 6) assertEquals(null, table.play(table.t + 25))
-        game.closePrizes(9)
-        assertEquals(Action.Done, table.play(600_000))
-        assertEquals(1, table.told.size)
-        // At most the one on screen was still seen.
-        assertTrue("${table.told}", table.told[0].last() == 9 && table.told[0].first() in 6..7)
-        assertEquals(12, watcher.done)
+        for (tickets in listOf(500) + (995..1_012)) {
+            val plan = plan(List(10) { Banner.NORMAL_PLUS to if (it % 2 == 0) study else cat } + List(2) { Banner.LUCKY_G to Banner.LUCKY_G.pool[it] }, tickets)
+            val game = FakeGame(plan, plan.tickets.toMutableMap(), Banner.NORMAL_PLUS)
+            val watcher = TenWatcher(plan)
+            val table = Table(game, plan, watcher, Random(1), Habits(follows = true))
+            while (watcher.done < 6) assertEquals(null, table.play(table.t + 25))
+            game.closePrizes(9)
+            assertEquals("$tickets", Action.Done, table.play(600_000))
+            assertEquals("$tickets", 1, table.told.size)
+            // At most the one on screen was still seen.
+            assertTrue("$tickets, ${table.told}", table.told[0].last() == 9 && table.told[0].first() in 6..7)
+            assertEquals(12, watcher.done)
+        }
+    }
+
+    /** Other tickets don't tell anything about the last ten draws. So the app only asks once it's back on their banner. */
+    @Test
+    fun `also asks when the player looks at another banner first`() {
+        for (tickets in listOf(500, 999, 1_004, 1_012)) {
+            val plan = plan(Banner.NORMAL_PLUS to 12, tickets = tickets)
+            val game = FakeGame(plan, plan.tickets.toMutableMap(), Banner.NORMAL_PLUS)
+            val table = Table(game, plan, TenWatcher(plan), Random(1), Habits(follows = true))
+            while (table.watcher.done < 6) assertEquals(null, table.play(table.t + 25))
+            game.closePrizes(9)
+            game.banner = Banner.LUCKY
+            assertEquals("$tickets", Action.Done, table.play(600_000))
+            assertTrue("$tickets, ${table.told}", table.told.size == 1 && table.told[0].last() == 9 && table.told[0].first() in 6..7)
+            assertEquals("$tickets", listOf(10, 1, 1), game.pulls)
+        }
+    }
+
+    /** After a run that tapped, stopped at any moment. If nothing was checked yet, 999 before and after doesn't tell that there was a roll. */
+    @Test
+    fun `asks about all prizes that were closed between two runs around 999`() {
+        for (mode in modes) for (tickets in 995..1_012) for (at in 6_000L..30_000L step 700) {
+            val plan = plan(Banner.NORMAL_PLUS to 12, tickets = tickets)
+            val game = FakeGame(plan, plan.tickets.toMutableMap(), Banner.NORMAL_PLUS)
+            val first = PlanRunner(plan, mode = mode)
+            FakePhone(game, first).play(at)
+            val unchecked = first.unchecked
+            if (unchecked < 2 || unchecked == 10 && tickets >= 1_009) continue
+            game.backToBanners()
+            val table = Table(game, plan, TenWatcher(plan, first.done, first.tickets.toMap(), unchecked, mode), Random(1), Habits(follows = true), t = at + 2_000, mode = mode)
+            val story = "$mode, $tickets, $at: ${first.done} done, $unchecked unchecked"
+            assertEquals(story, Action.Done, table.play(600_000))
+            assertEquals(story, listOf((first.done until first.done + unchecked).toList()), table.told)
+            assertEquals(story, listOf(10, 1, 1), game.pulls)
+        }
     }
 
     /** It was gone before the app looked. But a question about it came up, so there was one, and it was a cat or an upgrade. */
@@ -359,7 +397,13 @@ class TenWatcherTest {
 
     /** Random players on random phones. Whatever they do, the app may not claim anything that isn't so. */
     @Test
-    fun `nothing that a player does goes unnoticed`() {
+    fun `nothing that a player does goes unnoticed`() = play(isFull = false)
+
+    /** With about as many tickets as the game can show, or more. There, nobody could notice what a player does between two looks. */
+    @Test
+    fun `nothing goes unnoticed around 999`() = play(isFull = true)
+
+    private fun play(isFull: Boolean) {
         val ends = sortedMapOf<String, Int>()
         val slips = mutableListOf<String>()
         val alarms = mutableListOf<String>()
@@ -375,6 +419,8 @@ class TenWatcherTest {
             val wrong = plan.draws.getOrNull(wrongAt)?.let { d -> d.banner.pool.filter { it != d.item }.random(random) }
             val needed = plan.draws.groupingBy { it.banner.ticket }.eachCount()
             val tickets = Ticket.entries.associateWith { (needed[it] ?: 0) + if (random.nextBoolean()) 0 else random.nextInt(0, 30) }.toMutableMap()
+            // With luck of its own, so the games stay the same.
+            if (isFull) Random(-1 - run).let { luck -> for (it in Ticket.entries) tickets[it] = luck.nextInt(985, 1_025) }
             val mode = modes.random(random)
             val space = if (mode.exchanges) 200 else random.nextInt(10, 60) // there a full storage would be the end
             val game = FakeGame(
@@ -382,7 +428,7 @@ class TenWatcherTest {
                 if (wrong == null) emptyMap() else mapOf(wrongAt to wrong), space = space, stored = List(random.nextInt(minOf(space, 60))) { listOf(cat, study).random(random) },
                 random = random,
             )
-            val kind = random.nextInt(4)
+            val kind = random.nextInt(4).let { if (isFull && it == 2) 1 else it }
             val exchanging = if (mode.exchanges) listOf(0.8, 1.0).random(random) else 0.0
             val habits = when (kind) {
                 0 -> Habits(reaction = 300L..2_000L, follows = true)
@@ -396,7 +442,7 @@ class TenWatcherTest {
                     usesOtherButton = random.nextDouble(0.5), exchangesByHand = maxOf(exchanging, random.nextDouble(0.3)), visitsStorage = random.nextDouble(0.1),
                 )
             }
-            val slow = kind > 0 && random.nextInt(3) == 0
+            val slow = kind > 0 && random.nextInt(3) == 0 && !isFull
             val table = Table(
                 game, plan, TenWatcher(plan, mode = mode), random, habits, every = if (slow) 150L..random.nextLong(200, 600) else 150L..165L,
                 stalls = if (slow && random.nextBoolean()) 0.01 else 0.0, mode = mode,
